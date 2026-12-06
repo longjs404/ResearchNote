@@ -216,6 +216,7 @@ class _AppShellState extends State<AppShell> {
           body: Row(children: [
             NavigationRail(
               extended: extended,
+              scrollable: true,
               minExtendedWidth: 180,
               selectedIndex: dests.indexOf(_dest),
               onDestinationSelected: (i) => _select(dests[i]),
