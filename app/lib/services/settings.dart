@@ -117,9 +117,7 @@ class LocalSettings {
   LocalSettings(this.path, [Map<String, dynamic>? data]) : data = data ?? _read(path);
 
   /// 测试用：不写文件。
-  LocalSettings.memory([Map<String, dynamic>? data])
-      : path = '',
-        data = data ?? {};
+  LocalSettings.memory([Map<String, dynamic>? data]) : path = '', data = data ?? {};
 
   final String path;
   final Map<String, dynamic> data;

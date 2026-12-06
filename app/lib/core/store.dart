@@ -21,17 +21,17 @@ class Op {
   });
 
   factory Op.fromJson(Map<String, dynamic> m) => Op(
-        id: asStr(m['i']),
-        device: asStr(m['d']),
-        seq: asInt(m['s']),
-        hlc: asStr(m['h']),
-        etype: asStr(m['t']),
-        eid: asStr(m['e']),
-        fields: asMap(m['f']),
-        parents: {
-          for (final e in asMap(m['p']).entries) e.key: [for (final x in asList(e.value)) asStr(x)],
-        },
-      );
+    id: asStr(m['i']),
+    device: asStr(m['d']),
+    seq: asInt(m['s']),
+    hlc: asStr(m['h']),
+    etype: asStr(m['t']),
+    eid: asStr(m['e']),
+    fields: asMap(m['f']),
+    parents: {
+      for (final e in asMap(m['p']).entries) e.key: [for (final x in asList(e.value)) asStr(x)],
+    },
+  );
 
   final String id;
   final String device;
@@ -45,15 +45,15 @@ class Op {
   final Map<String, List<String>> parents;
 
   Map<String, Object?> toJson() => {
-        'i': id,
-        'd': device,
-        's': seq,
-        'h': hlc,
-        't': etype,
-        'e': eid,
-        'f': fields,
-        if (parents.isNotEmpty) 'p': parents,
-      };
+    'i': id,
+    'd': device,
+    's': seq,
+    'h': hlc,
+    't': etype,
+    'e': eid,
+    'f': fields,
+    if (parents.isNotEmpty) 'p': parents,
+  };
 
   bool get valid => id.isNotEmpty && device.isNotEmpty && seq > 0 && hlc.isNotEmpty && eid.isNotEmpty;
 }
@@ -202,14 +202,17 @@ class NoteStore {
   }
 
   List<String> linkTargets(String src, String rel) => [
-        for (final r in db.select('SELECT dst FROM links WHERE src = ? AND rel = ? AND active = 1 ORDER BY created', [src, rel]))
-          r['dst'] as String,
-      ];
+    for (final r in db.select('SELECT dst FROM links WHERE src = ? AND rel = ? AND active = 1 ORDER BY created', [
+      src,
+      rel,
+    ]))
+      r['dst'] as String,
+  ];
 
   List<String> linkSources(String dst, String rel) => [
-        for (final r in db.select('SELECT src FROM links WHERE dst = ? AND rel = ? AND active = 1', [dst, rel]))
-          r['src'] as String,
-      ];
+    for (final r in db.select('SELECT src FROM links WHERE dst = ? AND rel = ? AND active = 1', [dst, rel]))
+      r['src'] as String,
+  ];
 
   /// 同步用的设置（会议类型列表、人物角色等），所有设备共用。
   Object? setting(String key) {
@@ -289,7 +292,10 @@ class NoteStore {
     if (row == null) {
       final cols = ['id', ...updates.keys, 'fv', 'created_hlc', 'updated_hlc'];
       final vals = [op.eid, ...updates.values, jsonEncode(fv), op.hlc, op.hlc];
-      db.exec('INSERT INTO ${spec.table}(${cols.join(', ')}) VALUES(${List.filled(cols.length, '?').join(', ')})', vals);
+      db.exec(
+        'INSERT INTO ${spec.table}(${cols.join(', ')}) VALUES(${List.filled(cols.length, '?').join(', ')})',
+        vals,
+      );
     } else {
       // 收到改动的先后顺序因设备而异：创建时间取最早、更新时间取最晚，结果才与顺序无关
       final upd = asStr(row['updated_hlc']);
@@ -329,18 +335,19 @@ class NoteStore {
 
   /// 某个长文本字段的全部版本（按时间先后）。
   List<TextVersion> textVersions(String etype, String id, String field) => [
-        for (final r in db.select(
-            'SELECT op, hlc, hash, parents, value FROM textvers WHERE etype = ? AND eid = ? AND field = ? ORDER BY hlc',
-            [etype, id, field]))
-          TextVersion(
-            op: r['op'] as String,
-            hlc: r['hlc'] as String,
-            hash: r['hash'] as String,
-            parents: [for (final x in asList(_json(r['parents'] as String))) asStr(x)],
-            value: r['value'] as String,
-            device: (r['op'] as String).split('-').first,
-          ),
-      ];
+    for (final r in db.select(
+      'SELECT op, hlc, hash, parents, value FROM textvers WHERE etype = ? AND eid = ? AND field = ? ORDER BY hlc',
+      [etype, id, field],
+    ))
+      TextVersion(
+        op: r['op'] as String,
+        hlc: r['hlc'] as String,
+        hash: r['hash'] as String,
+        parents: [for (final x in asList(_json(r['parents'] as String))) asStr(x)],
+        value: r['value'] as String,
+        device: (r['op'] as String).split('-').first,
+      ),
+  ];
 
   /// 与当前版本并存、没有被后来的修改取代的其他版本（即冲突版本）。
   List<TextVersion> conflictHeads(String etype, String id, String field) {
@@ -405,10 +412,13 @@ class NoteStore {
   // ───────────────────────── 同步支持 ─────────────────────────
 
   List<Op> opsOfDevice(String device, int fromSeq, int toSeq) => [
-        for (final r in db.select('SELECT body FROM ops WHERE device = ? AND seq >= ? AND seq <= ? ORDER BY seq',
-            [device, fromSeq, toSeq]))
-          Op.fromJson(asMap(_json(r['body'] as String))),
-      ];
+    for (final r in db.select('SELECT body FROM ops WHERE device = ? AND seq >= ? AND seq <= ? ORDER BY seq', [
+      device,
+      fromSeq,
+      toSeq,
+    ]))
+      Op.fromJson(asMap(_json(r['body'] as String))),
+  ];
 
   /// 某台设备的改动从第 1 条起连续收到了第几条。
   int knownSeq(String device) {
@@ -437,10 +447,18 @@ class NoteStore {
       asInt(db.select('SELECT COUNT(*) AS n FROM ops WHERE device = ? AND pushed = 0', [deviceId]).first['n']);
 
   /// 有本机改动还没推到任何远端的实体。
-  Set<String> unsyncedEntityIds() =>
-      {for (final r in db.select('SELECT DISTINCT eid FROM ops WHERE device = ? AND pushed = 0', [deviceId])) r['eid'] as String};
+  Set<String> unsyncedEntityIds() => {
+    for (final r in db.select('SELECT DISTINCT eid FROM ops WHERE device = ? AND pushed = 0', [deviceId]))
+      r['eid'] as String,
+  };
 
   int get opCount => asInt(db.select('SELECT COUNT(*) AS n FROM ops').first['n']);
+
+  /// 某个实体的全部改动，按时间顺序（历史版本用）。
+  List<Op> opsOf(String etype, String eid) => [
+    for (final r in db.select('SELECT body FROM ops WHERE etype = ? AND eid = ? ORDER BY hlc', [etype, eid]))
+      if (_json(r['body'] as String) case final Map<dynamic, dynamic> m) Op.fromJson(asMap(m)),
+  ];
 
   /// 全部改动（备份用），按时间顺序。
   Iterable<Op> allOps() sync* {

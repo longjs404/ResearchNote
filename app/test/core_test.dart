@@ -65,7 +65,13 @@ void main() {
     expect(m.sections.map((s) => s.name), ['进展汇报', '问题讨论']);
     expect(m.displayTitle, startsWith('组会 2026-12-06'));
 
-    final e1 = d.notes.addEntry(kind: Kind.note, body: '雨量站数据已整理', meeting: mid, section: m.sections[0].id, speaker: me);
+    final e1 = d.notes.addEntry(
+      kind: Kind.note,
+      body: '雨量站数据已整理',
+      meeting: mid,
+      section: m.sections[0].id,
+      speaker: me,
+    );
     d.clock.advance(const Duration(minutes: 1));
     final e2 = d.notes.addEntry(kind: Kind.idea, body: '可以试试分位数映射', meeting: mid);
     d.clock.advance(const Duration(minutes: 1));
@@ -79,8 +85,9 @@ void main() {
 
     // 同一条问题从人物页、项目页、问题区都能找到
     expect(d.repo.entries(EntryFilter(personIds: {lin}, kinds: {Kind.question})).map((e) => e.id), [q]);
-    expect(d.repo.entries(EntryFilter(projectIds: {area}, onlyOpen: true, kinds: {Kind.question})).map((e) => e.id), [q],
-        reason: '会议关联了子项目，筛选上级方向也能找到');
+    expect(d.repo.entries(EntryFilter(projectIds: {area}, onlyOpen: true, kinds: {Kind.question})).map((e) => e.id), [
+      q,
+    ], reason: '会议关联了子项目，筛选上级方向也能找到');
     expect(d.repo.openQuestionsFor(personIds: {lin}).map((e) => e.id), [q]);
 
     // 在下一次会议上记答案：问题移出待问，答案的来源是新会议
@@ -223,48 +230,52 @@ void main() {
 }
 
 void _randomConvergence(int seed) {
-    final devices = [Device('aaaa'), Device('bbbb'), Device('cccc')];
-    final rnd = Random(seed);
-    final ids = <String>[];
-    // 先共享一些基础数据
-    final p = devices[0].notes.createPerson(name: '合作者');
-    final mid = devices[0].notes.createMeeting(mtype: '项目会');
-    for (final d in devices.skip(1)) {
-      d.pull(devices[0]);
-    }
-    for (var round = 0; round < 60; round++) {
-      final d = devices[rnd.nextInt(3)];
-      d.clock.advance(Duration(milliseconds: rnd.nextInt(5000)));
-      switch (rnd.nextInt(6)) {
-        case 0:
-          ids.add(d.notes.addEntry(kind: Kind.values[rnd.nextInt(5)], body: '记录$round', meeting: rnd.nextBool() ? mid : ''));
-        case 1:
-          final known = ids.where((i) => d.repo.entry(i) != null).toList();
-          if (known.isNotEmpty) d.notes.updateBody(known[rnd.nextInt(known.length)], '修改$round');
-        case 2:
-          final known = ids.where((i) => d.repo.entry(i) != null).toList();
-          if (known.isNotEmpty) d.notes.setEntryLinks(known[rnd.nextInt(known.length)], persons: rnd.nextBool() ? {p} : {});
-        case 3:
-          final known = ids.where((i) => d.repo.entry(i) != null).toList();
-          if (known.isNotEmpty) d.notes.setStatus(known[rnd.nextInt(known.length)], 'done');
-        case 4:
-          d.notes.updateMeeting(mid, {'title': '标题$round'});
-        default:
-          final other = devices[rnd.nextInt(3)];
-          if (other != d) d.pull(other);
-      }
-    }
-    // 每台设备按不同的随机顺序收齐所有改动（含重复）
-    final all = [for (final d in devices) ...d.allOps()];
-    for (final d in devices) {
-      final shuffled = List.of(all)..shuffle(rnd);
-      d.store.importOps(shuffled);
-      d.store.importOps(shuffled.take(20));
-    }
-    expect(devices[1].snapshot(), devices[0].snapshot());
-    expect(devices[2].snapshot(), devices[0].snapshot());
-    // 重建投影结果不变
-    final before = devices[0].snapshot();
-    devices[0].store.rebuildProjections();
-    expect(devices[0].snapshot(), before);
+  final devices = [Device('aaaa'), Device('bbbb'), Device('cccc')];
+  final rnd = Random(seed);
+  final ids = <String>[];
+  // 先共享一些基础数据
+  final p = devices[0].notes.createPerson(name: '合作者');
+  final mid = devices[0].notes.createMeeting(mtype: '项目会');
+  for (final d in devices.skip(1)) {
+    d.pull(devices[0]);
   }
+  for (var round = 0; round < 60; round++) {
+    final d = devices[rnd.nextInt(3)];
+    d.clock.advance(Duration(milliseconds: rnd.nextInt(5000)));
+    switch (rnd.nextInt(6)) {
+      case 0:
+        ids.add(
+          d.notes.addEntry(kind: Kind.values[rnd.nextInt(5)], body: '记录$round', meeting: rnd.nextBool() ? mid : ''),
+        );
+      case 1:
+        final known = ids.where((i) => d.repo.entry(i) != null).toList();
+        if (known.isNotEmpty) d.notes.updateBody(known[rnd.nextInt(known.length)], '修改$round');
+      case 2:
+        final known = ids.where((i) => d.repo.entry(i) != null).toList();
+        if (known.isNotEmpty) {
+          d.notes.setEntryLinks(known[rnd.nextInt(known.length)], persons: rnd.nextBool() ? {p} : {});
+        }
+      case 3:
+        final known = ids.where((i) => d.repo.entry(i) != null).toList();
+        if (known.isNotEmpty) d.notes.setStatus(known[rnd.nextInt(known.length)], 'done');
+      case 4:
+        d.notes.updateMeeting(mid, {'title': '标题$round'});
+      default:
+        final other = devices[rnd.nextInt(3)];
+        if (other != d) d.pull(other);
+    }
+  }
+  // 每台设备按不同的随机顺序收齐所有改动（含重复）
+  final all = [for (final d in devices) ...d.allOps()];
+  for (final d in devices) {
+    final shuffled = List.of(all)..shuffle(rnd);
+    d.store.importOps(shuffled);
+    d.store.importOps(shuffled.take(20));
+  }
+  expect(devices[1].snapshot(), devices[0].snapshot());
+  expect(devices[2].snapshot(), devices[0].snapshot());
+  // 重建投影结果不变
+  final before = devices[0].snapshot();
+  devices[0].store.rebuildProjections();
+  expect(devices[0].snapshot(), before);
+}

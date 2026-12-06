@@ -59,44 +59,43 @@ class EntryFilter {
     bool clearDates = false,
     bool? onlyOpen,
     Set<String>? ownerIds,
-  }) =>
-      EntryFilter(
-        text: text ?? this.text,
-        kinds: kinds ?? this.kinds,
-        statuses: statuses ?? this.statuses,
-        personIds: personIds ?? this.personIds,
-        projectIds: projectIds ?? this.projectIds,
-        includeSubprojects: includeSubprojects ?? this.includeSubprojects,
-        meetingId: meetingId ?? this.meetingId,
-        from: clearDates ? null : (from ?? this.from),
-        to: clearDates ? null : (to ?? this.to),
-        onlyOpen: onlyOpen ?? this.onlyOpen,
-        onlyStandalone: onlyStandalone,
-        ownerIds: ownerIds ?? this.ownerIds,
-        limit: limit,
-      );
+  }) => EntryFilter(
+    text: text ?? this.text,
+    kinds: kinds ?? this.kinds,
+    statuses: statuses ?? this.statuses,
+    personIds: personIds ?? this.personIds,
+    projectIds: projectIds ?? this.projectIds,
+    includeSubprojects: includeSubprojects ?? this.includeSubprojects,
+    meetingId: meetingId ?? this.meetingId,
+    from: clearDates ? null : (from ?? this.from),
+    to: clearDates ? null : (to ?? this.to),
+    onlyOpen: onlyOpen ?? this.onlyOpen,
+    onlyStandalone: onlyStandalone,
+    ownerIds: ownerIds ?? this.ownerIds,
+    limit: limit,
+  );
 
   Map<String, dynamic> toJson() => {
-        if (text.isNotEmpty) 'text': text,
-        if (kinds.isNotEmpty) 'kinds': [for (final k in kinds) k.name],
-        if (statuses.isNotEmpty) 'statuses': statuses.toList(),
-        if (personIds.isNotEmpty) 'persons': personIds.toList(),
-        if (projectIds.isNotEmpty) 'projects': projectIds.toList(),
-        if (from != null) 'from': fmtDate(from!),
-        if (to != null) 'to': fmtDate(to!),
-        if (onlyOpen) 'open': true,
-      };
+    if (text.isNotEmpty) 'text': text,
+    if (kinds.isNotEmpty) 'kinds': [for (final k in kinds) k.name],
+    if (statuses.isNotEmpty) 'statuses': statuses.toList(),
+    if (personIds.isNotEmpty) 'persons': personIds.toList(),
+    if (projectIds.isNotEmpty) 'projects': projectIds.toList(),
+    if (from != null) 'from': fmtDate(from!),
+    if (to != null) 'to': fmtDate(to!),
+    if (onlyOpen) 'open': true,
+  };
 
   static EntryFilter fromJson(Map<String, dynamic> m) => EntryFilter(
-        text: asStr(m['text']),
-        kinds: {for (final k in asList(m['kinds'])) Kind.parse(asStr(k))},
-        statuses: {for (final s in asList(m['statuses'])) asStr(s)},
-        personIds: {for (final s in asList(m['persons'])) asStr(s)},
-        projectIds: {for (final s in asList(m['projects'])) asStr(s)},
-        from: parseDay(asStr(m['from'])),
-        to: parseDay(asStr(m['to'])),
-        onlyOpen: m['open'] == true,
-      );
+    text: asStr(m['text']),
+    kinds: {for (final k in asList(m['kinds'])) Kind.parse(asStr(k))},
+    statuses: {for (final s in asList(m['statuses'])) asStr(s)},
+    personIds: {for (final s in asList(m['persons'])) asStr(s)},
+    projectIds: {for (final s in asList(m['projects'])) asStr(s)},
+    from: parseDay(asStr(m['from'])),
+    to: parseDay(asStr(m['to'])),
+    onlyOpen: m['open'] == true,
+  );
 }
 
 /// 读数据的地方：各页面需要的查询。
@@ -108,10 +107,11 @@ class Repo {
   // ───────────────────────── 项目 ─────────────────────────
 
   List<Project> projects({bool includeArchived = true}) => [
-        for (final r in store.db.select(
-            'SELECT * FROM projects WHERE deleted = 0 ${includeArchived ? '' : 'AND archived = 0'} ORDER BY sort, created'))
-          Project(Map.of(r)),
-      ];
+    for (final r in store.db.select(
+      'SELECT * FROM projects WHERE deleted = 0 ${includeArchived ? '' : 'AND archived = 0'} ORDER BY sort, created',
+    ))
+      Project(Map.of(r)),
+  ];
 
   Project? project(String id) {
     final r = store.rawRow(ET.project, id);
@@ -153,10 +153,11 @@ class Repo {
   // ───────────────────────── 人物 ─────────────────────────
 
   List<Person> persons({bool includeArchived = true}) => [
-        for (final r in store.db.select(
-            'SELECT * FROM persons WHERE deleted = 0 ${includeArchived ? '' : 'AND archived = 0'} ORDER BY is_me DESC, name COLLATE NOCASE'))
-          Person(Map.of(r)),
-      ];
+    for (final r in store.db.select(
+      'SELECT * FROM persons WHERE deleted = 0 ${includeArchived ? '' : 'AND archived = 0'} ORDER BY is_me DESC, name COLLATE NOCASE',
+    ))
+      Person(Map.of(r)),
+  ];
 
   Person? person(String id) {
     final r = store.rawRow(ET.person, id);
@@ -183,8 +184,10 @@ class Repo {
     final args = <Object?>[];
     if (text.trim().isNotEmpty) {
       for (final w in text.trim().split(RegExp(r'\s+'))) {
-        where.add('(m.title LIKE ? OR m.summary LIKE ? OR m.location LIKE ? OR EXISTS '
-            '(SELECT 1 FROM entries e WHERE e.meeting = m.id AND e.deleted = 0 AND e.body LIKE ?))');
+        where.add(
+          '(m.title LIKE ? OR m.summary LIKE ? OR m.location LIKE ? OR EXISTS '
+          '(SELECT 1 FROM entries e WHERE e.meeting = m.id AND e.deleted = 0 AND e.body LIKE ?))',
+        );
         args.addAll(['%$w%', '%$w%', '%$w%', '%$w%']);
       }
     }
@@ -193,13 +196,17 @@ class Repo {
       args.add(mtype);
     }
     if (personId != null) {
-      where.add("EXISTS (SELECT 1 FROM links l WHERE l.src = m.id AND l.rel = 'attendee' AND l.active = 1 AND l.dst = ?)");
+      where.add(
+        "EXISTS (SELECT 1 FROM links l WHERE l.src = m.id AND l.rel = 'attendee' AND l.active = 1 AND l.dst = ?)",
+      );
       args.add(personId);
     }
     if (projectIds.isNotEmpty) {
       final ids = withDescendants(projectIds).toList();
-      where.add("EXISTS (SELECT 1 FROM links l WHERE l.src = m.id AND l.rel = 'project' AND l.active = 1 "
-          "AND l.dst IN (${List.filled(ids.length, '?').join(',')}))");
+      where.add(
+        "EXISTS (SELECT 1 FROM links l WHERE l.src = m.id AND l.rel = 'project' AND l.active = 1 "
+        "AND l.dst IN (${List.filled(ids.length, '?').join(',')}))",
+      );
       args.addAll(ids);
     }
     if (from != null) {
@@ -212,7 +219,9 @@ class Repo {
     }
     return [
       for (final r in store.db.select(
-          'SELECT m.* FROM meetings m WHERE ${where.join(' AND ')} ORDER BY m.start DESC LIMIT ?', [...args, limit]))
+        'SELECT m.* FROM meetings m WHERE ${where.join(' AND ')} ORDER BY m.start DESC LIMIT ?',
+        [...args, limit],
+      ))
         Meeting(Map.of(r)),
     ];
   }
@@ -223,9 +232,9 @@ class Repo {
   }
 
   List<Meeting> liveMeetings() => [
-        for (final r in store.db.select("SELECT * FROM meetings WHERE deleted = 0 AND status = 'live' ORDER BY start DESC"))
-          Meeting(Map.of(r)),
-      ];
+    for (final r in store.db.select("SELECT * FROM meetings WHERE deleted = 0 AND status = 'live' ORDER BY start DESC"))
+      Meeting(Map.of(r)),
+  ];
 
   List<String> attendees(String meetingId) => store.linkTargets(meetingId, Rel.attendee);
 
@@ -250,24 +259,29 @@ class Repo {
   }
 
   List<Entry> entriesOfMeeting(String meetingId) => [
-        for (final r in store.db.select(
-            "SELECT * FROM entries WHERE meeting = ? AND deleted = 0 AND kind != 'answer' ORDER BY sort, created",
-            [meetingId]))
-          Entry(Map.of(r)),
-      ];
+    for (final r in store.db.select(
+      "SELECT * FROM entries WHERE meeting = ? AND deleted = 0 AND kind != 'answer' ORDER BY sort, created",
+      [meetingId],
+    ))
+      Entry(Map.of(r)),
+  ];
 
   /// 某次会议里记下的答案（答案挂在别的问题下面，但来源是这次会议）。
   List<Entry> answersInMeeting(String meetingId) => [
-        for (final r in store.db.select(
-            "SELECT * FROM entries WHERE meeting = ? AND deleted = 0 AND kind = 'answer' ORDER BY created", [meetingId]))
-          Entry(Map.of(r)),
-      ];
+    for (final r in store.db.select(
+      "SELECT * FROM entries WHERE meeting = ? AND deleted = 0 AND kind = 'answer' ORDER BY created",
+      [meetingId],
+    ))
+      Entry(Map.of(r)),
+  ];
 
   List<Entry> answersOf(String questionId) => [
-        for (final r in store.db.select(
-            "SELECT * FROM entries WHERE parent = ? AND deleted = 0 AND kind = 'answer' ORDER BY created", [questionId]))
-          Entry(Map.of(r)),
-      ];
+    for (final r in store.db.select(
+      "SELECT * FROM entries WHERE parent = ? AND deleted = 0 AND kind = 'answer' ORDER BY created",
+      [questionId],
+    ))
+      Entry(Map.of(r)),
+  ];
 
   List<String> entryPersons(String entryId) => store.linkTargets(entryId, Rel.person);
 
@@ -275,14 +289,17 @@ class Repo {
 
   /// 收件箱：还没整理（没有归到会议、人物、项目）的随手记。
   List<Entry> inbox() => [
-        for (final r in store.db
-            .select("SELECT * FROM entries WHERE filed = 0 AND deleted = 0 AND kind != 'answer' ORDER BY created DESC"))
-          Entry(Map.of(r)),
-      ];
+    for (final r in store.db.select(
+      "SELECT * FROM entries WHERE filed = 0 AND deleted = 0 AND kind != 'answer' ORDER BY created DESC",
+    ))
+      Entry(Map.of(r)),
+  ];
 
-  int inboxCount() => asInt(store.db
-      .select("SELECT COUNT(*) AS n FROM entries WHERE filed = 0 AND deleted = 0 AND kind != 'answer'")
-      .first['n']);
+  int inboxCount() => asInt(
+    store.db
+        .select("SELECT COUNT(*) AS n FROM entries WHERE filed = 0 AND deleted = 0 AND kind != 'answer'")
+        .first['n'],
+  );
 
   /// 按条件查记录。人物：@提到、发言人、负责人；项目：直接关联，或所在会议关联了该项目。
   List<Entry> entries(EntryFilter f) {
@@ -319,8 +336,10 @@ class Repo {
     }
     if (f.personIds.isNotEmpty) {
       final ph = List.filled(f.personIds.length, '?').join(',');
-      where.add("(e.speaker IN ($ph) OR e.owner IN ($ph) OR EXISTS (SELECT 1 FROM links l WHERE l.src = e.id "
-          "AND l.rel = 'person' AND l.active = 1 AND l.dst IN ($ph)))");
+      where.add(
+        "(e.speaker IN ($ph) OR e.owner IN ($ph) OR EXISTS (SELECT 1 FROM links l WHERE l.src = e.id "
+        "AND l.rel = 'person' AND l.active = 1 AND l.dst IN ($ph)))",
+      );
       args
         ..addAll(f.personIds)
         ..addAll(f.personIds)
@@ -333,9 +352,11 @@ class Repo {
     if (f.projectIds.isNotEmpty) {
       final ids = (f.includeSubprojects ? withDescendants(f.projectIds) : f.projectIds).toList();
       final ph = List.filled(ids.length, '?').join(',');
-      where.add("(EXISTS (SELECT 1 FROM links l WHERE l.src = e.id AND l.rel = 'project' AND l.active = 1 AND l.dst IN ($ph)) "
-          "OR (e.meeting != '' AND EXISTS (SELECT 1 FROM links l WHERE l.src = e.meeting AND l.rel = 'project' "
-          'AND l.active = 1 AND l.dst IN ($ph))))');
+      where.add(
+        "(EXISTS (SELECT 1 FROM links l WHERE l.src = e.id AND l.rel = 'project' AND l.active = 1 AND l.dst IN ($ph)) "
+        "OR (e.meeting != '' AND EXISTS (SELECT 1 FROM links l WHERE l.src = e.meeting AND l.rel = 'project' "
+        'AND l.active = 1 AND l.dst IN ($ph))))',
+      );
       args
         ..addAll(ids)
         ..addAll(ids);
@@ -355,7 +376,9 @@ class Repo {
     }
     return [
       for (final r in store.db.select(
-          'SELECT e.* FROM entries e WHERE ${where.join(' AND ')} ORDER BY e.created DESC LIMIT ?', [...args, f.limit]))
+        'SELECT e.* FROM entries e WHERE ${where.join(' AND ')} ORDER BY e.created DESC LIMIT ?',
+        [...args, f.limit],
+      ))
         Entry(Map.of(r)),
     ];
   }
@@ -391,23 +414,24 @@ class Repo {
   // ───────────────────────── 附件、模板、视图 ─────────────────────────
 
   List<Attachment> attachments(String ownerId) => [
-        for (final r in store.db
-            .select('SELECT * FROM attachments WHERE owner = ? AND deleted = 0 ORDER BY created', [ownerId]))
-          Attachment(Map.of(r)),
-      ];
+    for (final r in store.db.select('SELECT * FROM attachments WHERE owner = ? AND deleted = 0 ORDER BY created', [
+      ownerId,
+    ]))
+      Attachment(Map.of(r)),
+  ];
 
   List<Attachment> allAttachments() => [
-        for (final r in store.db.select('SELECT * FROM attachments WHERE deleted = 0')) Attachment(Map.of(r)),
-      ];
+    for (final r in store.db.select('SELECT * FROM attachments WHERE deleted = 0')) Attachment(Map.of(r)),
+  ];
 
   List<Template> userTemplates() => [
-        for (final r in store.db.select('SELECT * FROM templates WHERE deleted = 0 ORDER BY sort, name'))
-          Template(Map.of(r)),
-      ];
+    for (final r in store.db.select('SELECT * FROM templates WHERE deleted = 0 ORDER BY sort, name'))
+      Template(Map.of(r)),
+  ];
 
   List<SavedView> views() => [
-        for (final r in store.db.select('SELECT * FROM views WHERE deleted = 0 ORDER BY sort, name')) SavedView(Map.of(r)),
-      ];
+    for (final r in store.db.select('SELECT * FROM views WHERE deleted = 0 ORDER BY sort, name')) SavedView(Map.of(r)),
+  ];
 
   // ───────────────────────── 维护 ─────────────────────────
 
@@ -431,14 +455,14 @@ class Repo {
 
   /// 回收站：已删除的会议和记录。
   List<Entry> deletedEntries() => [
-        for (final r in store.db.select('SELECT * FROM entries WHERE deleted = 1 ORDER BY updated_hlc DESC LIMIT 300'))
-          Entry(Map.of(r)),
-      ];
+    for (final r in store.db.select('SELECT * FROM entries WHERE deleted = 1 ORDER BY updated_hlc DESC LIMIT 300'))
+      Entry(Map.of(r)),
+  ];
 
   List<Meeting> deletedMeetings() => [
-        for (final r in store.db.select('SELECT * FROM meetings WHERE deleted = 1 ORDER BY updated_hlc DESC LIMIT 100'))
-          Meeting(Map.of(r)),
-      ];
+    for (final r in store.db.select('SELECT * FROM meetings WHERE deleted = 1 ORDER BY updated_hlc DESC LIMIT 100'))
+      Meeting(Map.of(r)),
+  ];
 
   Map<String, int> counts() {
     int n(String sql) => asInt(store.db.select(sql).first['n']);
@@ -450,4 +474,215 @@ class Repo {
       'attachments': n('SELECT COUNT(*) AS n FROM attachments WHERE deleted = 0'),
     };
   }
+
+  // ───────────────────────── 文献 ─────────────────────────
+
+  List<Paper> papers({String text = '', bool includeArchived = true}) {
+    final where = <String>['deleted = 0', if (!includeArchived) 'archived = 0'];
+    final args = <Object?>[];
+    for (final w in text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty)) {
+      where.add('(title LIKE ? OR authors LIKE ? OR doi LIKE ? OR venue LIKE ? OR tags LIKE ? OR endnote = ?)');
+      args.addAll(['%$w%', '%$w%', '%$w%', '%$w%', '%$w%', w]);
+    }
+    return [
+      for (final r in store.db.select('SELECT * FROM papers WHERE ${where.join(' AND ')} ORDER BY created DESC', args))
+        Paper(Map.of(r)),
+    ];
+  }
+
+  Paper? paper(String id) {
+    final r = store.rawRow(ET.paper, id);
+    return r == null ? null : Paper(r);
+  }
+
+  Paper? paperByDoi(String doi) {
+    if (doi.trim().isEmpty) return null;
+    final r = store.db.select('SELECT * FROM papers WHERE deleted = 0 AND lower(doi) = ? LIMIT 1', [
+      doi.trim().toLowerCase(),
+    ]);
+    return r.isEmpty ? null : Paper(Map.of(r.first));
+  }
+
+  List<String> entryPapers(String id) => store.linkTargets(id, Rel.paper);
+
+  /// 关联了这篇文献的记录（直接关联，或所在会议关联了它）。
+  List<Entry> entriesOfPaper(String paperId) => [
+    for (final r in store.db.select(
+      "SELECT e.* FROM entries e WHERE e.deleted = 0 AND (EXISTS (SELECT 1 FROM links l WHERE l.src = e.id AND l.rel = 'paper' "
+      "AND l.active = 1 AND l.dst = ?) OR (e.meeting != '' AND EXISTS (SELECT 1 FROM links l WHERE l.src = e.meeting "
+      "AND l.rel = 'paper' AND l.active = 1 AND l.dst = ?))) ORDER BY e.created DESC",
+      [paperId, paperId],
+    ))
+      Entry(Map.of(r)),
+  ];
+
+  List<Meeting> meetingsOfPaper(String paperId) => [
+    for (final id in store.linkSources(paperId, Rel.paper))
+      if (meeting(id) case final Meeting m when !asBool(m.raw['deleted'])) m,
+  ];
+
+  int paperDiscussionCount(String paperId) => asInt(
+    store.db.select(
+      "SELECT COUNT(*) AS n FROM links l JOIN entries e ON e.id = l.src WHERE l.rel = 'paper' AND l.active = 1 AND l.dst = ? AND e.deleted = 0",
+      [paperId],
+    ).first['n'],
+  );
+
+  // ───────────────────────── 录音 ─────────────────────────
+
+  List<Recording> recordings(String meetingId) => [
+    for (final r in store.db.select('SELECT * FROM recordings WHERE meeting = ? AND deleted = 0 ORDER BY started', [
+      meetingId,
+    ]))
+      Recording(Map.of(r)),
+  ];
+
+  Recording? recording(String id) {
+    final r = store.rawRow(ET.recording, id);
+    return r == null ? null : Recording(r);
+  }
+
+  /// 已经录完、还没转写的录音（自动转写用）。
+  List<Recording> untranscribed() => [
+    for (final r in store.db.select(
+      "SELECT * FROM recordings WHERE deleted = 0 AND att != '' AND status = '' ORDER BY started",
+    ))
+      Recording(Map.of(r)),
+  ];
+
+  /// 录音转写里含这些字的录音。
+  List<Recording> searchTranscripts(String text, {int limit = 50}) {
+    final words = text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) return const [];
+    return [
+      for (final r in store.db.select(
+        'SELECT * FROM recordings WHERE deleted = 0 AND ${words.map((_) => 'transcript LIKE ?').join(' AND ')} ORDER BY started DESC LIMIT ?',
+        [...words.map((w) => '%$w%'), limit],
+      ))
+        Recording(Map.of(r)),
+    ];
+  }
+
+  // ───────────────────────── 决定的调整链 ─────────────────────────
+
+  Entry? supersededBy(String id) {
+    final r = store.db.select('SELECT * FROM entries WHERE supersedes = ? AND deleted = 0 ORDER BY created LIMIT 1', [
+      id,
+    ]);
+    return r.isEmpty ? null : Entry(Map.of(r.first));
+  }
+
+  /// 一个决定从最早到最新的全部版本。
+  List<Entry> decisionChain(String id) {
+    final seen = <String>{};
+    var cur = entry(id);
+    final back = <Entry>[];
+    while (cur != null && seen.add(cur.id)) {
+      back.insert(0, cur);
+      cur = cur.supersedes.isEmpty ? null : entry(cur.supersedes);
+    }
+    var next = supersededBy(id);
+    final chain = [...back];
+    while (next != null && seen.add(next.id)) {
+      chain.add(next);
+      next = supersededBy(next.id);
+    }
+    return chain;
+  }
+
+  // ───────────────────────── 跟进 ─────────────────────────
+
+  /// 计划中的会议（按时间先后）。
+  List<Meeting> plannedMeetings() => [
+    for (final r in store.db.select("SELECT * FROM meetings WHERE deleted = 0 AND status = 'planned' ORDER BY start"))
+      Meeting(Map.of(r)),
+  ];
+
+  /// 截止日在 [from]～[to] 之间（含）、还没完成的行动和成果。
+  List<Entry> dueBetween(DateTime from, DateTime to) => [
+    for (final r in store.db.select(
+      "SELECT * FROM entries WHERE deleted = 0 AND due != '' AND due >= ? AND due <= ? AND kind IN ('action', 'milestone') "
+      "AND status IN ('', 'todo', 'doing', 'planned') ORDER BY due",
+      [fmtDate(from), fmtDate(to)],
+    ))
+      Entry(Map.of(r)),
+  ];
+
+  /// 逾期未完成的行动和成果。
+  List<Entry> overdue({DateTime? now}) => [
+    for (final r in store.db.select(
+      "SELECT * FROM entries WHERE deleted = 0 AND due != '' AND due < ? AND kind IN ('action', 'milestone') "
+      "AND status IN ('', 'todo', 'doing', 'planned') ORDER BY due",
+      [fmtDate(now ?? DateTime.now())],
+    ))
+      Entry(Map.of(r)),
+  ];
+
+  /// 等别人做的事：负责人不是我的未完成行动。
+  List<Entry> waitingOnOthers(String meId) =>
+      openActions().where((e) => e.owner.isNotEmpty && e.owner != meId).toList();
+
+  static int _hlcMs(Object? hlc) => int.tryParse(asStr(hlc).split('-').first) ?? 0;
+
+  /// 已问待答、超过 [days] 天没有动静的问题。
+  List<Entry> staleAsked({int days = 14, DateTime? now}) {
+    final cut = (now ?? DateTime.now()).subtract(Duration(days: days)).millisecondsSinceEpoch;
+    return [
+      for (final r in store.db.select(
+        "SELECT * FROM entries WHERE deleted = 0 AND kind = 'question' AND status = 'asked'",
+      ))
+        if (_hlcMs(r['updated_hlc']) < cut) Entry(Map.of(r)),
+    ];
+  }
+
+  /// 很久没动过的想法（新想法、推进中），首页偶尔翻出来看看。
+  List<Entry> dormantIdeas({int days = 30, DateTime? now}) {
+    final cut = (now ?? DateTime.now()).subtract(Duration(days: days)).millisecondsSinceEpoch;
+    return [
+      for (final r in store.db.select(
+        "SELECT * FROM entries WHERE deleted = 0 AND kind = 'idea' AND status IN ('', 'new', 'developing') ORDER BY created",
+      ))
+        if (_hlcMs(r['updated_hlc']) < cut) Entry(Map.of(r)),
+    ];
+  }
+
+  /// 设了联系频率、而且已经超过天数没见的人：（人物，上次会议，已过去天数）。
+  List<(Person, Meeting?, int)> cadenceDue({DateTime? now}) {
+    final t = now ?? DateTime.now();
+    final out = <(Person, Meeting?, int)>[];
+    for (final p in persons(includeArchived: false)) {
+      if (p.cadence <= 0 || p.isMe) continue;
+      final last = meetings(personId: p.id, limit: 3).where((m) => !m.planned).firstOrNull;
+      final since = last == null ? 9999 : t.difference(last.startTime).inDays;
+      if (since >= p.cadence) out.add((p, last, since));
+    }
+    out.sort((a, b) => (b.$3 - b.$1.cadence).compareTo(a.$3 - a.$1.cadence));
+    return out;
+  }
+
+  /// 与某人有关的成果（学生的开题、中期、答辩，合作论文……）。
+  List<Entry> milestonesFor({String? personId, String? projectId}) =>
+      entries(EntryFilter(kinds: const {Kind.milestone}, personIds: {?personId}, projectIds: {?projectId}))..sort(
+        (a, b) =>
+            (a.due.isEmpty ? fmtDate(a.createdTime) : a.due).compareTo(b.due.isEmpty ? fmtDate(b.createdTime) : b.due),
+      );
+
+  /// 一段时间内记下的记录（报告用，含答案）。
+  List<Entry> entriesBetween(DateTime from, DateTime to) => [
+    for (final r in store.db.select(
+      'SELECT * FROM entries WHERE deleted = 0 AND created >= ? AND created < ? ORDER BY created',
+      [from.millisecondsSinceEpoch, to.millisecondsSinceEpoch],
+    ))
+      Entry(Map.of(r)),
+  ];
+
+  /// 一段时间内完成的行动、解决的问题、达成的成果（按完成时间算）。
+  List<Entry> completedBetween(DateTime from, DateTime to) => [
+    for (final r in store.db.select(
+      "SELECT * FROM entries WHERE deleted = 0 AND ((kind IN ('action', 'milestone') AND done_at >= ? AND done_at < ?) "
+      "OR (kind = 'question' AND resolved_at >= ? AND resolved_at < ?)) ORDER BY created",
+      [from.millisecondsSinceEpoch, to.millisecondsSinceEpoch, from.millisecondsSinceEpoch, to.millisecondsSinceEpoch],
+    ))
+      Entry(Map.of(r)),
+  ];
 }

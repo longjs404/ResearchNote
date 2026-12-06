@@ -176,31 +176,35 @@ class SyncController extends ChangeNotifier {
     );
   }
 
-  ConnectionInfo connectionInfo({bool includePassphrase = true, Map<String, dynamic> extra = const {}, List<String>? urls, String? token}) =>
-      ConnectionInfo(
-        hubUrls: urls ?? (hubEnabled ? hubUrls : const []),
-        hubToken: token ?? (hubEnabled ? hubToken : ''),
-        oss: ossEnabled ? oss : null,
-        passphrase: includePassphrase ? passphrase : '',
-        extra: extra,
-      );
+  ConnectionInfo connectionInfo({
+    bool includePassphrase = true,
+    Map<String, dynamic> extra = const {},
+    List<String>? urls,
+    String? token,
+  }) => ConnectionInfo(
+    hubUrls: urls ?? (hubEnabled ? hubUrls : const []),
+    hubToken: token ?? (hubEnabled ? hubToken : ''),
+    oss: ossEnabled ? oss : null,
+    passphrase: includePassphrase ? passphrase : '',
+    extra: extra,
+  );
 
   List<RemoteStore> remotes() => [
-        if (ossEnabled && oss != null && oss!.valid) OssRemote(oss!),
-        if (localHubStore != null)
-          localHubStore!
-        else if (hubEnabled && hubUrls.isNotEmpty && hubToken.isNotEmpty)
-          HubRemote(hubUrls, hubToken),
-      ];
+    if (ossEnabled && oss != null && oss!.valid) OssRemote(oss!),
+    if (localHubStore != null)
+      localHubStore!
+    else if (hubEnabled && hubUrls.isNotEmpty && hubToken.isNotEmpty)
+      HubRemote(hubUrls, hubToken),
+  ];
 
   /// 已启用远端的 (标识, 名称)，界面显示用。
   List<(String, String)> remoteLabels() => [
-        if (ossEnabled && oss != null && oss!.valid) ('oss', '阿里云 OSS'),
-        if (localHubStore != null)
-          ('hub', '本机 Hub')
-        else if (hubEnabled && hubUrls.isNotEmpty && hubToken.isNotEmpty)
-          ('hub', 'Tailscale Hub'),
-      ];
+    if (ossEnabled && oss != null && oss!.valid) ('oss', '阿里云 OSS'),
+    if (localHubStore != null)
+      ('hub', '本机 Hub')
+    else if (hubEnabled && hubUrls.isNotEmpty && hubToken.isNotEmpty)
+      ('hub', 'Tailscale Hub'),
+  ];
 
   Future<void> _closeAll(List<RemoteStore> list) async {
     for (final r in list) {

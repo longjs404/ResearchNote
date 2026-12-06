@@ -149,3 +149,6 @@ String humanBytes(int n) {
 /// 逗号、顿号、分号或换行分隔的列表。
 List<String> splitList(String s) =>
     s.split(RegExp(r'[,，、;；\n]+')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+
+/// 文字 → UTF-8 字节（导出文件用）。
+List<int> utf8Bytes(String s) => utf8.encode(s);

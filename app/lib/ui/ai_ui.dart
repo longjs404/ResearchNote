@@ -29,23 +29,32 @@ Future<String?> runAi(
         title: Text(title),
         content: SizedBox(
           width: 480,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('将把约 $chars 字的笔记内容发送给 ${clients.first.label}'
-                '${clients.length > 1 ? '（失败时依次换 ${clients.skip(1).map((c) => c.label).join('、')}）' : ''}。'),
-            const SizedBox(height: 8),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: const Text('查看要发送的内容'),
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 260),
-                  child: SingleChildScrollView(
-                    child: SelectableText(messages.map((m) => m.content).join('\n\n'), style: const TextStyle(fontSize: 12)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '将把约 $chars 字的笔记内容发送给 ${clients.first.label}'
+                '${clients.length > 1 ? '（失败时依次换 ${clients.skip(1).map((c) => c.label).join('、')}）' : ''}。',
+              ),
+              const SizedBox(height: 8),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('查看要发送的内容'),
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 260),
+                    child: SingleChildScrollView(
+                      child: SelectableText(
+                        messages.map((m) => m.content).join('\n\n'),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ]),
+                ],
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
@@ -59,11 +68,13 @@ Future<String?> runAi(
     context: context,
     barrierDismissible: false,
     builder: (c) => const AlertDialog(
-      content: Row(children: [
-        SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
-        SizedBox(width: 16),
-        Text('大模型正在处理…'),
-      ]),
+      content: Row(
+        children: [
+          SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
+          SizedBox(width: 16),
+          Text('大模型正在处理…'),
+        ],
+      ),
     ),
   );
   String? result;
@@ -88,12 +99,23 @@ Future<String?> runAi(
     );
     return null;
   }
-  await showAiResult(context, title: '$title（${app.llm.lastProvider}）', text: result!, onSave: onSave, saveLabel: saveLabel);
+  await showAiResult(
+    context,
+    title: '$title（${app.llm.lastProvider}）',
+    text: result!,
+    onSave: onSave,
+    saveLabel: saveLabel,
+  );
   return result;
 }
 
-Future<void> showAiResult(BuildContext context,
-    {required String title, required String text, Future<void> Function(String text)? onSave, String saveLabel = '保存'}) {
+Future<void> showAiResult(
+  BuildContext context, {
+  required String title,
+  required String text,
+  Future<void> Function(String text)? onSave,
+  String saveLabel = '保存',
+}) {
   final ctl = TextEditingController(text: text);
   return showDialog<void>(
     context: context,

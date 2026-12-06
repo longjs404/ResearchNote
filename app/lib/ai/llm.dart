@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -81,25 +82,40 @@ class LlmClient {
     }
   }
 
-  Future<String> chat(List<ChatMsg> messages, {double temperature = 0.3, int maxTokens = 2000, bool json = false}) async {
+  Future<String> chat(
+    List<ChatMsg> messages, {
+    double temperature = 0.3,
+    int maxTokens = 2000,
+    bool json = false,
+  }) async {
     if (model.trim().isEmpty) throw AiException('$label 还没有选模型');
     if (spec.protocol == LlmProtocol.anthropic) return _anthropic(messages, temperature, maxTokens);
     final temp = temperature > spec.maxTemperature ? spec.maxTemperature : temperature;
     Map<String, dynamic> body({required bool withJson, required bool plain}) => {
-          'model': model.trim(),
-          'messages': [for (final m in messages) m.toJson()],
-          if (!plain && spec.sendTemperature) 'temperature': temp,
-          if (!plain) spec.tokenParam: maxTokens,
-          'stream': false,
-          if (!plain) ...spec.extra,
-          if (withJson) 'response_format': {'type': 'json_object'},
-        };
-    var r = await _send(() => _http.post(Uri.parse('$_base/chat/completions'),
-        headers: _headers, body: jsonEncode(body(withJson: json, plain: false))));
+      'model': model.trim(),
+      'messages': [for (final m in messages) m.toJson()],
+      if (!plain && spec.sendTemperature) 'temperature': temp,
+      if (!plain) spec.tokenParam: maxTokens,
+      'stream': false,
+      if (!plain) ...spec.extra,
+      if (withJson) 'response_format': {'type': 'json_object'},
+    };
+    var r = await _send(
+      () => _http.post(
+        Uri.parse('$_base/chat/completions'),
+        headers: _headers,
+        body: jsonEncode(body(withJson: json, plain: false)),
+      ),
+    );
     if (r.statusCode == 400) {
       // 个别模型不支持 JSON 模式、温度或额外参数：去掉再试一次
-      r = await _send(() => _http.post(Uri.parse('$_base/chat/completions'),
-          headers: _headers, body: jsonEncode(body(withJson: false, plain: true))));
+      r = await _send(
+        () => _http.post(
+          Uri.parse('$_base/chat/completions'),
+          headers: _headers,
+          body: jsonEncode(body(withJson: false, plain: true)),
+        ),
+      );
     }
     final text = utf8.decode(r.bodyBytes, allowMalformed: true);
     if (r.statusCode != 200) {
@@ -120,7 +136,9 @@ class LlmClient {
       for (final m in messages)
         if (m.role != 'system') {'role': m.role == 'assistant' ? 'assistant' : 'user', 'content': m.content},
     ];
-    final r = await _send(() => _http.post(Uri.parse('$_base/v1/messages'),
+    final r = await _send(
+      () => _http.post(
+        Uri.parse('$_base/v1/messages'),
         headers: _headers,
         body: jsonEncode({
           'model': model.trim(),
@@ -128,7 +146,9 @@ class LlmClient {
           if (system.isNotEmpty) 'system': system,
           'messages': rest,
           'temperature': temperature > 1 ? 1.0 : temperature,
-        })));
+        }),
+      ),
+    );
     final text = utf8.decode(r.bodyBytes, allowMalformed: true);
     if (r.statusCode != 200) {
       final d = _errorDetail(text);
@@ -138,6 +158,70 @@ class LlmClient {
     final out = parts.where((p) => asMap(p)['type'] == 'text').map((p) => asStr(asMap(p)['text'])).join().trim();
     if (out.isEmpty) throw AiException('$label 返回了空内容');
     return out;
+  }
+
+  /// 看图：图片（已缩小）+ 提问。OpenAI 兼容接口用 image_url（data URI），Claude 用 base64 图片块。
+  Future<String> vision(String prompt, List<(Uint8List, String)> images, {int maxTokens = 3000}) async {
+    if (model.trim().isEmpty) throw AiException('$label 还没有选看图模型');
+    final http.Response r;
+    if (spec.protocol == LlmProtocol.anthropic) {
+      r = await _send(
+        () => _http.post(
+          Uri.parse('$_base/v1/messages'),
+          headers: _headers,
+          body: jsonEncode({
+            'model': model.trim(),
+            'max_tokens': maxTokens,
+            'messages': [
+              {
+                'role': 'user',
+                'content': [
+                  for (final (bytes, mime) in images)
+                    {
+                      'type': 'image',
+                      'source': {'type': 'base64', 'media_type': mime, 'data': base64Encode(bytes)},
+                    },
+                  {'type': 'text', 'text': prompt},
+                ],
+              },
+            ],
+          }),
+        ),
+      );
+      final text = utf8.decode(r.bodyBytes, allowMalformed: true);
+      if (r.statusCode != 200) throw AiException('$label 返回 ${r.statusCode}：${_errorDetail(text)}');
+      final parts = asList(asMap(jsonDecode(text))['content']);
+      return parts.where((p) => asMap(p)['type'] == 'text').map((p) => asStr(asMap(p)['text'])).join().trim();
+    }
+    r = await _send(
+      () => _http.post(
+        Uri.parse('$_base/chat/completions'),
+        headers: _headers,
+        body: jsonEncode({
+          'model': model.trim(),
+          'messages': [
+            {
+              'role': 'user',
+              'content': [
+                for (final (bytes, mime) in images)
+                  {
+                    'type': 'image_url',
+                    'image_url': {'url': 'data:$mime;base64,${base64Encode(bytes)}'},
+                  },
+                {'type': 'text', 'text': prompt},
+              ],
+            },
+          ],
+          spec.tokenParam: maxTokens,
+          'stream': false,
+        }),
+      ),
+    );
+    final text = utf8.decode(r.bodyBytes, allowMalformed: true);
+    if (r.statusCode != 200) throw AiException('$label 返回 ${r.statusCode}：${_errorDetail(text)}');
+    final choices = asList(asMap(jsonDecode(text))['choices']);
+    if (choices.isEmpty) throw AiException('$label 没有返回内容');
+    return _stripThinking(asStr(asMap(asMap(choices.first)['message'])['content']).trim());
   }
 
   /// 有的模型把思考过程放在 `<think>` 标签里，去掉。
@@ -202,7 +286,11 @@ class LlmService {
 
   List<String> get order {
     final saved = [for (final e in asList(_raw['order'])) asStr(e)].where((id) => providerById(id) != null).toList();
-    return [...saved, for (final p in llmProviders) if (!saved.contains(p.id)) p.id];
+    return [
+      ...saved,
+      for (final p in llmProviders)
+        if (!saved.contains(p.id)) p.id,
+    ];
   }
 
   bool get confirmBeforeSend => _raw['confirm'] != false;
@@ -219,10 +307,10 @@ class LlmService {
   void saveOrder(List<String> ids) => settings.setSection('llm', {...Map<String, dynamic>.from(_raw), 'order': ids});
 
   void setOptions({bool? confirm, bool? includeIdeas}) => settings.setSection('llm', {
-        ...Map<String, dynamic>.from(_raw),
-        'confirm': ?confirm,
-        'include_ideas': ?includeIdeas,
-      });
+    ...Map<String, dynamic>.from(_raw),
+    'confirm': ?confirm,
+    'include_ideas': ?includeIdeas,
+  });
 
   Future<String> apiKey(String id) async => await secrets.read('llm.key.$id') ?? '';
 
@@ -305,7 +393,13 @@ class LlmService {
     final key = await apiKey(id);
     if (c.effectiveBase.isEmpty) throw AiException('请先填写接口地址');
     final client = LlmClient(
-        spec: c.spec, label: c.effectiveLabel, baseUrl: c.effectiveBase, apiKey: key, model: c.effectiveModel, client: httpClient);
+      spec: c.spec,
+      label: c.effectiveLabel,
+      baseUrl: c.effectiveBase,
+      apiKey: key,
+      model: c.effectiveModel,
+      client: httpClient,
+    );
     return client.listModels();
   }
 
@@ -318,10 +412,7 @@ class LlmService {
       if (!c.enabled && key.isEmpty) continue;
       providers[id] = {...c.toJson(), if (key.isNotEmpty) 'key': key};
     }
-    return {
-      'order': order,
-      'providers': providers,
-    };
+    return {'order': order, 'providers': providers};
   }
 
   Future<int> importFromConnection(Map<String, dynamic> m) async {
@@ -329,13 +420,15 @@ class LlmService {
     for (final e in asMap(m['providers']).entries) {
       if (providerById(e.key) == null) continue;
       final v = asMap(e.value);
-      saveProvider(ProviderConfig(
-        id: e.key,
-        enabled: v['enabled'] == true,
-        baseUrl: asStr(v['base_url']),
-        model: asStr(v['model']),
-        label: asStr(v['label']),
-      ));
+      saveProvider(
+        ProviderConfig(
+          id: e.key,
+          enabled: v['enabled'] == true,
+          baseUrl: asStr(v['base_url']),
+          model: asStr(v['model']),
+          label: asStr(v['label']),
+        ),
+      );
       if (asStr(v['key']).isNotEmpty) await setApiKey(e.key, asStr(v['key']));
       n++;
     }

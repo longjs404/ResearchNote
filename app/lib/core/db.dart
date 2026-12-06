@@ -16,7 +16,7 @@ class AppDatabase {
   final bool inMemory;
 
   /// 投影的版本：改了投影规则就加一，启动时自动从 ops 重建。
-  static const projectionVersion = 1;
+  static const projectionVersion = 2;
 
   static const _base = '''
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);
@@ -49,10 +49,10 @@ CREATE INDEX IF NOT EXISTS ix_attachments_owner ON attachments(owner);
 ''';
 
   static String _colType(FT t) => switch (t) {
-        FT.int || FT.bool => 'INTEGER NOT NULL DEFAULT 0',
-        FT.real => 'REAL NOT NULL DEFAULT 0',
-        _ => "TEXT NOT NULL DEFAULT ''",
-      };
+    FT.int || FT.bool => 'INTEGER NOT NULL DEFAULT 0',
+    FT.real => 'REAL NOT NULL DEFAULT 0',
+    _ => "TEXT NOT NULL DEFAULT ''",
+  };
 
   void _migrate() {
     if (!inMemory) raw.execute('PRAGMA journal_mode=WAL');

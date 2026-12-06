@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../ai/llm.dart';
+import '../ai/media.dart';
 import '../app_state.dart';
 import '../core/model.dart';
 import '../core/util.dart';
@@ -18,13 +19,15 @@ bool isWide(BuildContext context) => MediaQuery.sizeOf(context).width >= 840;
 void toast(BuildContext context, String msg, {SnackBarAction? action}) {
   final m = ScaffoldMessenger.maybeOf(context);
   m?.hideCurrentSnackBar();
-  m?.showSnackBar(SnackBar(
-    content: Text(msg),
-    action: action,
-    // 带“撤销”的提示也按时消失，不然会一直挡住底部按钮
-    persist: false,
-    duration: Duration(seconds: action != null ? 5 : (msg.length > 40 ? 6 : 3)),
-  ));
+  m?.showSnackBar(
+    SnackBar(
+      content: Text(msg),
+      action: action,
+      // 带“撤销”的提示也按时消失，不然会一直挡住底部按钮
+      persist: false,
+      duration: Duration(seconds: action != null ? 5 : (msg.length > 40 ? 6 : 3)),
+    ),
+  );
 }
 
 /// 执行异步操作；出错时用中文提示，不让界面崩掉。
@@ -35,6 +38,8 @@ Future<T?> guarded<T>(BuildContext context, Future<T> Function() fn) async {
     if (context.mounted) toast(context, e.message);
   } on SyncException catch (e) {
     if (context.mounted) toast(context, e.message);
+  } on MediaException catch (e) {
+    if (context.mounted) toast(context, e.message);
   } on FormatException catch (e) {
     if (context.mounted) toast(context, e.message);
   } on Exception catch (e) {
@@ -43,7 +48,13 @@ Future<T?> guarded<T>(BuildContext context, Future<T> Function() fn) async {
   return null;
 }
 
-Future<bool> confirm(BuildContext context, String title, String message, {String ok = '确定', bool danger = false}) async {
+Future<bool> confirm(
+  BuildContext context,
+  String title,
+  String message, {
+  String ok = '确定',
+  bool danger = false,
+}) async {
   final r = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
@@ -62,8 +73,14 @@ Future<bool> confirm(BuildContext context, String title, String message, {String
   return r ?? false;
 }
 
-Future<String?> promptText(BuildContext context, String title,
-    {String initial = '', String hint = '', bool multiline = false, String ok = '确定'}) async {
+Future<String?> promptText(
+  BuildContext context,
+  String title, {
+  String initial = '',
+  String hint = '',
+  bool multiline = false,
+  String ok = '确定',
+}) async {
   final ctl = TextEditingController(text: initial);
   final r = await showDialog<String>(
     context: context,
@@ -90,7 +107,12 @@ Future<String?> promptText(BuildContext context, String title,
 }
 
 /// 手机上从底部弹出，电脑上弹窗。
-Future<T?> showPanel<T>(BuildContext context, {required String title, required Widget Function(BuildContext) builder, double maxWidth = 640}) {
+Future<T?> showPanel<T>(
+  BuildContext context, {
+  required String title,
+  required Widget Function(BuildContext) builder,
+  double maxWidth = 640,
+}) {
   if (isWide(context)) {
     return showDialog<T>(
       context: context,
@@ -98,16 +120,21 @@ Future<T?> showPanel<T>(BuildContext context, {required String title, required W
         insetPadding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: MediaQuery.sizeOf(c).height * 0.88),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 8, 0),
-              child: Row(children: [
-                Expanded(child: Text(title, style: Theme.of(c).textTheme.titleMedium)),
-                IconButton(onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close)),
-              ]),
-            ),
-            Flexible(child: builder(c)),
-          ]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 8, 0),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(title, style: Theme.of(c).textTheme.titleMedium)),
+                    IconButton(onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close)),
+                  ],
+                ),
+              ),
+              Flexible(child: builder(c)),
+            ],
+          ),
         ),
       ),
     );
@@ -121,13 +148,19 @@ Future<T?> showPanel<T>(BuildContext context, {required String title, required W
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.9),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-            child: Align(alignment: Alignment.centerLeft, child: Text(title, style: Theme.of(c).textTheme.titleMedium)),
-          ),
-          Flexible(child: builder(c)),
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(title, style: Theme.of(c).textTheme.titleMedium),
+              ),
+            ),
+            Flexible(child: builder(c)),
+          ],
+        ),
       ),
     ),
   );
@@ -141,11 +174,13 @@ class PersonAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CircleAvatar(
-        radius: size / 2,
-        backgroundColor: Color(person.color).withValues(alpha: person.archived ? 0.35 : 1),
-        child: Text(person.initial,
-            style: TextStyle(color: Colors.white, fontSize: size * 0.42, fontWeight: FontWeight.w600)),
-      );
+    radius: size / 2,
+    backgroundColor: Color(person.color).withValues(alpha: person.archived ? 0.35 : 1),
+    child: Text(
+      person.initial,
+      style: TextStyle(color: Colors.white, fontSize: size * 0.42, fontWeight: FontWeight.w600),
+    ),
+  );
 }
 
 class EmptyHint extends StatelessWidget {
@@ -157,16 +192,23 @@ class EmptyHint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 48, color: Theme.of(context).colorScheme.outline),
-            const SizedBox(height: 12),
-            Text(text, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.outline)),
-            if (action != null) ...[const SizedBox(height: 12), action!],
-          ]),
-        ),
-      );
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 48, color: Theme.of(context).colorScheme.outline),
+          const SizedBox(height: 12),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Theme.of(context).colorScheme.outline),
+          ),
+          if (action != null) ...[const SizedBox(height: 12), action!],
+        ],
+      ),
+    ),
+  );
 }
 
 class SectionHeader extends StatelessWidget {
@@ -178,15 +220,19 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: padding,
-        child: Row(children: [
-          Expanded(
-            child: Text(text,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
+    padding: padding,
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
           ),
-          ?trailing,
-        ]),
-      );
+        ),
+        ?trailing,
+      ],
+    ),
+  );
 }
 
 /// 小圆角标签。
@@ -204,10 +250,19 @@ class Pill extends StatelessWidget {
     final child = Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (icon != null) ...[Icon(icon, size: 13, color: c), const SizedBox(width: 3)],
-        Flexible(child: Text(text, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c))),
-      ]),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 13, color: c), const SizedBox(width: 3)],
+          Flexible(
+            child: Text(
+              text,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: c),
+            ),
+          ),
+        ],
+      ),
     );
     return onTap == null ? child : InkWell(borderRadius: BorderRadius.circular(10), onTap: onTap, child: child);
   }
@@ -226,7 +281,13 @@ class KindBadge extends StatelessWidget {
 
 /// 选择类型的一排小按钮。
 class KindSelector extends StatelessWidget {
-  const KindSelector({super.key, required this.value, required this.onChanged, this.kinds = Kind.capture, this.dense = false});
+  const KindSelector({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.kinds = Kind.capture,
+    this.dense = false,
+  });
 
   final Kind value;
   final ValueChanged<Kind> onChanged;
@@ -236,22 +297,26 @@ class KindSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final b = Theme.of(context).brightness;
-    return Wrap(spacing: dense ? 4 : 6, runSpacing: 4, children: [
-      for (final k in kinds)
-        ChoiceChip(
-          avatar: dense ? null : Icon(kindIcon(k), size: 16, color: k == value ? Colors.white : kindColor(k, b)),
-          label: Text(k.label),
-          selected: k == value,
-          showCheckmark: false,
-          selectedColor: kindColor(k, b),
-          side: dense ? BorderSide(color: kindColor(k, b).withValues(alpha: 0.6)) : null,
-          labelStyle: TextStyle(color: k == value ? Colors.white : kindColor(k, b), fontSize: dense ? 12.5 : 13),
-          labelPadding: dense ? const EdgeInsets.symmetric(horizontal: 2) : null,
-          visualDensity: VisualDensity.compact,
-          materialTapTargetSize: dense ? MaterialTapTargetSize.shrinkWrap : null,
-          onSelected: (_) => onChanged(k),
-        ),
-    ]);
+    return Wrap(
+      spacing: dense ? 4 : 6,
+      runSpacing: 4,
+      children: [
+        for (final k in kinds)
+          ChoiceChip(
+            avatar: dense ? null : Icon(kindIcon(k), size: 16, color: k == value ? Colors.white : kindColor(k, b)),
+            label: Text(k.label),
+            selected: k == value,
+            showCheckmark: false,
+            selectedColor: kindColor(k, b),
+            side: dense ? BorderSide(color: kindColor(k, b).withValues(alpha: 0.6)) : null,
+            labelStyle: TextStyle(color: k == value ? Colors.white : kindColor(k, b), fontSize: dense ? 12.5 : 13),
+            labelPadding: dense ? const EdgeInsets.symmetric(horizontal: 2) : null,
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: dense ? MaterialTapTargetSize.shrinkWrap : null,
+            onSelected: (_) => onChanged(k),
+          ),
+      ],
+    );
   }
 }
 
@@ -289,8 +354,13 @@ class MaxWidth extends StatelessWidget {
   final double width;
 
   @override
-  Widget build(BuildContext context) =>
-      Align(alignment: Alignment.topCenter, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: width), child: child));
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: width),
+      child: child,
+    ),
+  );
 }
 
 /// 同步状态的小图标：已同步 / 已存本机待同步 / 离线 / 出错。

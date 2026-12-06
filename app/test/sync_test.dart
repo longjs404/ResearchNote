@@ -13,7 +13,7 @@ import 'package:rn_sync/rn_sync.dart';
 
 class Dev {
   Dev(this.id, Directory tmp, {int segmentSize = 400, int compactThreshold = 48})
-      : clock = ManualClock(DateTime(2026, 12, 6, 9)) {
+    : clock = ManualClock(DateTime(2026, 12, 6, 9)) {
     store = NoteStore(AppDatabase.memory(), deviceId: id, clock: clock);
     notes = Notes(store);
     blobs = BlobStore('${tmp.path}/$id-blobs');
@@ -214,7 +214,11 @@ void main() {
     await a.sync(HubRemote([url], 'tok'));
     await b.sync(HubRemote([url], 'tok'));
     expect(b.notes.repo.openQuestionsFor(personIds: {lin}).single.body, '雨量站日累计采用哪个时区？');
-    final onDisk = hubDir.listSync(recursive: true).whereType<File>().map((f) => latin1.decode(f.readAsBytesSync())).join();
+    final onDisk = hubDir
+        .listSync(recursive: true)
+        .whereType<File>()
+        .map((f) => latin1.decode(f.readAsBytesSync()))
+        .join();
     expect(onDisk.contains('时区'), isFalse);
     final devs = await b.engine.devices(HubRemote([url], 'tok'));
     expect(devs.map((d) => d.name).toSet(), {'设备pcaaaaaaaaaa', '设备phbbbbbbbbbb'});

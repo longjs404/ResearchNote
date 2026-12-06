@@ -62,8 +62,18 @@ class HubController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> saveConfig({required bool enabled, required int port, required bool allowLan, required bool mirrorOss}) async {
-    settings.setSection('hub_server', {'enabled': enabled, 'port': port, 'allow_lan': allowLan, 'mirror_oss': mirrorOss});
+  Future<void> saveConfig({
+    required bool enabled,
+    required int port,
+    required bool allowLan,
+    required bool mirrorOss,
+  }) async {
+    settings.setSection('hub_server', {
+      'enabled': enabled,
+      'port': port,
+      'allow_lan': allowLan,
+      'mirror_oss': mirrorOss,
+    });
     if (running) await stop();
     if (enabled) await start();
     notifyListeners();
@@ -129,12 +139,9 @@ class HubController extends ChangeNotifier {
   /// 给手机和其他电脑用的连接码（Hub 地址 + 令牌，再加上本机的 OSS 设置和口令）。
   Future<String> connectionCode({bool includePassphrase = true, Map<String, dynamic> extra = const {}}) async {
     final urls = addresses.isEmpty ? ['http://127.0.0.1:$port'] : addresses;
-    return ConnectionCode.encode(sync.connectionInfo(
-      includePassphrase: includePassphrase,
-      extra: extra,
-      urls: urls,
-      token: await token(),
-    ));
+    return ConnectionCode.encode(
+      sync.connectionInfo(includePassphrase: includePassphrase, extra: extra, urls: urls, token: await token()),
+    );
   }
 
   @override

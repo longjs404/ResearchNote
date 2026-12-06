@@ -21,33 +21,35 @@ class _ScanPageState extends State<ScanPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('扫描连接码')),
-        body: Stack(children: [
-          MobileScanner(
-            controller: _controller,
-            onDetect: (capture) {
-              if (_done) return;
-              for (final b in capture.barcodes) {
-                final v = b.rawValue;
-                if (v != null && v.startsWith('RN1.')) {
-                  _done = true;
-                  Navigator.pop(context, v);
-                  return;
-                }
+    appBar: AppBar(title: const Text('扫描连接码')),
+    body: Stack(
+      children: [
+        MobileScanner(
+          controller: _controller,
+          onDetect: (capture) {
+            if (_done) return;
+            for (final b in capture.barcodes) {
+              final v = b.rawValue;
+              if (v != null && v.startsWith('RN1.')) {
+                _done = true;
+                Navigator.pop(context, v);
+                return;
               }
-            },
-          ),
-          const Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                '对准电脑上 设置 › 同步 › 显示连接码 的二维码，或 Hub 窗口里的二维码',
-                style: TextStyle(color: Colors.white, shadows: [Shadow(blurRadius: 4)]),
-                textAlign: TextAlign.center,
-              ),
+            }
+          },
+        ),
+        const Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              '对准电脑上 设置 › 同步 › 显示连接码 的二维码，或 Hub 窗口里的二维码',
+              style: TextStyle(color: Colors.white, shadows: [Shadow(blurRadius: 4)]),
+              textAlign: TextAlign.center,
             ),
           ),
-        ]),
-      );
+        ),
+      ],
+    ),
+  );
 }

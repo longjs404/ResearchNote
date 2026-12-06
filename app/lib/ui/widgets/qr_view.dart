@@ -14,7 +14,11 @@ class QrView extends StatelessWidget {
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.all(12),
-      child: SizedBox(width: size, height: size, child: CustomPaint(painter: _QrPainter(qr))),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(painter: _QrPainter(qr)),
+      ),
     );
   }
 }

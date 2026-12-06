@@ -6,7 +6,12 @@ import 'package:provider/provider.dart';
 import 'package:researchnote/app_state.dart';
 import 'package:researchnote/core/model.dart';
 import 'package:researchnote/main.dart';
+import 'package:researchnote/core/repo.dart';
 import 'package:researchnote/ui/entry_page.dart';
+import 'package:researchnote/ui/pages/calendar_page.dart';
+import 'package:researchnote/ui/pages/import_page.dart';
+import 'package:researchnote/ui/pages/papers_page.dart';
+import 'package:researchnote/ui/pages/review_page.dart';
 import 'package:researchnote/ui/pages/meeting_page.dart';
 import 'package:researchnote/ui/pages/minutes_page.dart';
 import 'package:researchnote/ui/pages/person_page.dart';
@@ -16,6 +21,7 @@ import 'package:researchnote/ui/settings/ai_settings.dart';
 import 'package:researchnote/ui/settings/data_settings.dart';
 import 'package:researchnote/ui/settings/lists_settings.dart';
 import 'package:researchnote/ui/settings/sync_settings.dart';
+import 'package:researchnote/ui/widgets/selection_bar.dart';
 
 late Directory tmp;
 
@@ -24,17 +30,19 @@ Future<AppState> pumpApp(WidgetTester tester, {Size size = const Size(400, 820),
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final state = app ?? AppState.forTest(tmp.path);
-  await tester.pumpWidget(ChangeNotifierProvider<AppState>.value(
-    value: state,
-    child: home == null
-        ? const ResearchNoteApp()
-        : MaterialApp(
-            localizationsDelegates: GlobalMaterialLocalizations.delegates,
-            supportedLocales: const [Locale('zh', 'CN')],
-            locale: const Locale('zh', 'CN'),
-            home: home,
-          ),
-  ));
+  await tester.pumpWidget(
+    ChangeNotifierProvider<AppState>.value(
+      value: state,
+      child: home == null
+          ? const ResearchNoteApp()
+          : MaterialApp(
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              supportedLocales: const [Locale('zh', 'CN')],
+              locale: const Locale('zh', 'CN'),
+              home: home,
+            ),
+    ),
+  );
   await tester.pumpAndSettle();
   return state;
 }
@@ -127,7 +135,8 @@ void main() {
     seed(app);
     await pumpApp(tester, size: const Size(1280, 860), app: app);
     expect(find.byType(NavigationRail), findsOneWidget);
-    for (final d in ['收件箱', '会议', '人物', '课题', '问题', '想法', '行动', '决定', '搜索', '设置', '首页']) {
+    for (final d in ['收件箱', '会议', '日历', '人物', '课题', '问题', '想法', '行动', '决定', '成果', '文献', '回顾', '搜索', '设置', '首页']) {
+      await tester.ensureVisible(find.descendant(of: find.byType(NavigationRail), matching: find.text(d)));
       await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text(d)));
       await tester.pumpAndSettle();
     }
@@ -138,7 +147,12 @@ void main() {
     final app = AppState.forTest(tmp.path);
     final s = seed(app);
     final m2 = app.notes.createMeeting(mtype: '一对一', attendees: {s.lin}, agenda: {s.question});
-    await pumpApp(tester, size: const Size(1100, 900), app: app, home: MeetingPage(meetingId: m2));
+    await pumpApp(
+      tester,
+      size: const Size(1100, 900),
+      app: app,
+      home: MeetingPage(meetingId: m2),
+    );
     expect(find.textContaining('议程：带入的问题（1 个待问）'), findsOneWidget);
     await tester.tap(find.text('记答案'));
     await tester.pumpAndSettle();
@@ -149,7 +163,12 @@ void main() {
     expect(app.repo.answersInMeeting(m2).single.meeting, m2);
     expect(find.text('本次解答的问题'), findsOneWidget);
 
-    await pumpApp(tester, size: const Size(1100, 900), app: app, home: MeetingPage(meetingId: s.meeting));
+    await pumpApp(
+      tester,
+      size: const Size(1100, 900),
+      app: app,
+      home: MeetingPage(meetingId: s.meeting),
+    );
     expect(find.text('进展汇报（1）'), findsOneWidget);
     await tester.tap(find.text('按时间'));
     await tester.pumpAndSettle();
@@ -160,25 +179,45 @@ void main() {
   testWidgets('详情页都能正常显示：记录、人物、课题、纪要、搜索', (tester) async {
     final app = AppState.forTest(tmp.path);
     final s = seed(app);
-    await pumpApp(tester, size: const Size(420, 900), app: app, home: EntryPage(entryId: s.question));
+    await pumpApp(
+      tester,
+      size: const Size(420, 900),
+      app: app,
+      home: EntryPage(entryId: s.question),
+    );
     expect(find.text('生成英文问法（AI）'), findsOneWidget);
     await tester.tap(find.text('已问待答'));
     await tester.pumpAndSettle();
     expect(app.repo.entry(s.question)!.status, 'asked');
 
-    await pumpApp(tester, size: const Size(420, 900), app: app, home: PersonPage(personId: s.lin));
+    await pumpApp(
+      tester,
+      size: const Size(420, 900),
+      app: app,
+      home: PersonPage(personId: s.lin),
+    );
     await tester.tap(find.textContaining('待问'));
     await tester.pumpAndSettle();
     expect(find.textContaining('雨量站日累计'), findsOneWidget);
     await tester.tap(find.textContaining('时间线'));
     await tester.pumpAndSettle();
 
-    await pumpApp(tester, size: const Size(420, 900), app: app, home: ProjectPage(projectId: s.proj));
+    await pumpApp(
+      tester,
+      size: const Size(420, 900),
+      app: app,
+      home: ProjectPage(projectId: s.proj),
+    );
     await tester.tap(find.textContaining('决策日志'));
     await tester.pumpAndSettle();
     expect(find.textContaining('暂不调整模型参数'), findsOneWidget);
 
-    await pumpApp(tester, size: const Size(900, 900), app: app, home: MinutesPage(meetingId: s.meeting));
+    await pumpApp(
+      tester,
+      size: const Size(900, 900),
+      app: app,
+      home: MinutesPage(meetingId: s.meeting),
+    );
     await tester.tap(find.text('只选决定和行动'));
     await tester.pumpAndSettle();
     expect(find.textContaining('决定汇总'), findsOneWidget);
@@ -202,4 +241,148 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('测试'), findsWidgets);
   });
+
+  testWidgets('速记写法：前缀识别类型、截止日；手机“更多”里的新页面都能打开', (tester) async {
+    final app = await pumpApp(tester);
+    await tester.tap(find.text('记待办'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '? 日界用哪个时区 明天问');
+    await tester.pump();
+    expect(find.textContaining('识别为问题'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.send).last);
+    await tester.pumpAndSettle();
+    final q = app.repo.inbox().single;
+    expect(q.kind, Kind.question);
+    expect(q.body, '日界用哪个时区 明天问');
+
+    await tapNav(tester, '更多');
+    for (final t in ['日历', '文献', '回顾与汇报', '成果与里程碑', '粘贴导入']) {
+      await tester.scrollUntilVisible(find.text(t), 100, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.text(t));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await back(tester);
+    }
+  });
+
+  testWidgets('会议页：长按多选、批量设为可分享；计划中的会议；录音列表', (tester) async {
+    final app = AppState.forTest(tmp.path);
+    final s = seed(app);
+    final planned = app.notes.createMeeting(
+      title: '下周一对一',
+      start: DateTime.now().add(const Duration(days: 3)),
+      attendees: {s.lin},
+      planned: true,
+    );
+    final r = app.notes.createRecording(meeting: s.meeting);
+    app.notes.finishRecording(r, att: 'none', durationMs: 65000);
+    app.notes.setTranscript(r, const [TranscriptLine(0, 2000, '先看雨量站数据', speaker: '说话人1')]);
+    await pumpApp(
+      tester,
+      home: MeetingPage(meetingId: s.meeting),
+      app: app,
+    );
+    expect(find.textContaining('已转写 1 句'), findsOneWidget);
+    await tester.longPress(find.text('暂不调整模型参数'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 1 条'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(SelectionBar), matching: find.byIcon(Icons.more_vert)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('设为可分享 / 取消'));
+    await tester.pumpAndSettle();
+    expect(app.repo.entries(const EntryFilter(kinds: {Kind.decision})).single.share, isTrue);
+
+    await pumpApp(
+      tester,
+      home: MeetingPage(meetingId: planned),
+      app: app,
+    );
+    expect(find.textContaining('计划于'), findsOneWidget);
+    await tester.tap(find.text('现在开始'));
+    await tester.pumpAndSettle();
+    expect(app.repo.meeting(planned)!.live, isTrue);
+  });
+
+  testWidgets('记录页：调整决定、改动记录、文献；人物页：互相答应的事、培养档案', (tester) async {
+    final app = AppState.forTest(tmp.path);
+    final s = seed(app);
+    final dec = app.repo.entries(const EntryFilter(kinds: {Kind.decision})).single;
+    final paper = app.notes.addPaper({
+      'doi': '10.1029/2023ef003000',
+      'title': 'ML post-processing',
+      'authors': 'Long, J.',
+      'year': 2024,
+    });
+    app.notes.linkPaper(dec.id, paper);
+    await pumpApp(
+      tester,
+      home: EntryPage(entryId: dec.id),
+      app: app,
+    );
+    expect(find.textContaining('调整这个决定'), findsOneWidget);
+    expect(find.text('Long 2024'), findsOneWidget);
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全部改动记录'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('改动记录'), findsWidgets);
+
+    app.notes.addEntry(kind: Kind.action, body: '给林老师发数据', owner: app.notes.meId, persons: {s.lin});
+    app.notes.addEntry(kind: Kind.action, body: '林老师回复时区', owner: s.lin);
+    app.notes.updatePerson(s.lin, {'role': '学生'});
+    app.notes.addEntry(kind: Kind.milestone, body: '@林老师 开题', due: '2027-03-01');
+    await pumpApp(
+      tester,
+      home: PersonPage(personId: s.lin),
+      app: app,
+    );
+    expect(find.textContaining('我答应 林老师 的'), findsOneWidget);
+    expect(find.textContaining('林老师 答应我的'), findsOneWidget);
+    expect(find.text('培养档案'), findsOneWidget);
+  });
+
+  testWidgets('粘贴导入、回顾页、日历页、文献页能用', (tester) async {
+    final app = AppState.forTest(tmp.path);
+    seed(app);
+    await pumpApp(tester, size: const Size(1200, 900), home: const _Pushed(ImportPage()), app: app);
+    await tester.enterText(find.byType(TextField).first, '? 日界用北京时间吗\n答：是\n> 周五前交初稿\n普通一行');
+    await tester.pumpAndSettle();
+    expect(find.text('按行导入 3 条'), findsOneWidget);
+    await tester.tap(find.text('按行导入 3 条'));
+    await tester.pumpAndSettle();
+    expect(app.repo.entries(const EntryFilter(text: '交初稿')).single.kind, Kind.action);
+    expect(app.repo.entries(const EntryFilter(text: '日界用北京时间吗')).single.status, 'resolved');
+
+    await pumpApp(tester, size: const Size(1200, 900), home: const ReviewPage(), app: app);
+    expect(find.textContaining('会议 1 场'), findsOneWidget);
+    await pumpApp(tester, size: const Size(1200, 900), home: const CalendarPage(), app: app);
+    expect(find.textContaining('年'), findsWidgets);
+    await pumpApp(tester, size: const Size(400, 820), home: const CalendarPage(), app: app);
+    expect(tester.takeException(), isNull);
+    await pumpApp(tester, size: const Size(1200, 900), home: const PapersPage(), app: app);
+    expect(find.textContaining('还没有文献'), findsOneWidget);
+  });
+}
+
+/// 测试用：先放一个空白页，再把 [page] 推上去（这样页面里的 Navigator.pop 不会把路由清空）。
+class _Pushed extends StatefulWidget {
+  const _Pushed(this.page);
+
+  final Widget page;
+
+  @override
+  State<_Pushed> createState() => _PushedState();
+}
+
+class _PushedState extends State<_Pushed> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => widget.page)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(body: SizedBox());
 }

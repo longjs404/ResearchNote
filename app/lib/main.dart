@@ -2,10 +2,12 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:record/record.dart';
 import 'package:rn_sync/rn_sync.dart';
 
 import 'app_state.dart';
 import 'core/model.dart';
+import 'ui/settings/more_settings.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
 
@@ -48,8 +50,11 @@ class _ResearchNoteAppState extends State<ResearchNoteApp> with WidgetsBindingOb
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // 回到前台时立即同步一次（手机上从后台切回来）
+    final app = Provider.of<AppState>(context, listen: false);
     if (state == AppLifecycleState.resumed) {
-      Provider.of<AppState>(context, listen: false).sync.syncNow();
+      app.onResume();
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      app.lock.onBackground();
     }
   }
 
@@ -70,6 +75,15 @@ class _ResearchNoteAppState extends State<ResearchNoteApp> with WidgetsBindingOb
       supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: const AppShell(),
+      // 应用锁：盖在所有页面和对话框上面
+      builder: (context, child) => Consumer<AppState>(
+        builder: (context, app, _) => Stack(
+          children: [
+            ?child,
+            if (app.lock.locked) Overlay(initialEntries: [OverlayEntry(builder: (_) => const LockScreen())]),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -81,11 +95,11 @@ class StartupError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        home: Scaffold(
-          appBar: AppBar(title: const Text('ResearchNote 启动失败')),
-          body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: SelectableText(message)),
-        ),
-      );
+    home: Scaffold(
+      appBar: AppBar(title: const Text('ResearchNote 启动失败')),
+      body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: SelectableText(message)),
+    ),
+  );
 }
 
 /// 打包后的冒烟测试（CI 用）：数据库、附件目录、密钥存储、加密都能用就写 ok。
@@ -103,6 +117,17 @@ Future<void> _smokeTest(String outPath) async {
     lines.add('blob=${state.blobs.has(sha)}');
     final c = await SyncCipher.fromPassphrase('smoke-pass');
     lines.add('cipher=${c.encrypted}');
+    final m = state.notes.createMeeting(title: 'smoke');
+    lines.add('docx=${state.exporter.meetingDocx(m).length > 1000}');
+    state.notes.deleteMeeting(m);
+    try {
+      final rec = AudioRecorder();
+      lines.add('aac=${await rec.isEncoderSupported(AudioEncoder.aacLc).timeout(const Duration(seconds: 5))}');
+      lines.add('wav=${await rec.isEncoderSupported(AudioEncoder.wav).timeout(const Duration(seconds: 5))}');
+      await rec.dispose();
+    } catch (e) {
+      lines.add('record=$e');
+    }
     lines.add('data=${state.paths.dataDir}');
     lines.add('ok');
   } catch (e, st) {
