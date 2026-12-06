@@ -51,7 +51,13 @@ class RemoteSyncResult {
 
 /// 设备信息（设置页的设备列表）。
 class DeviceInfo {
-  const DeviceInfo({required this.id, required this.name, required this.platform, required this.lastSync, this.seq = 0});
+  const DeviceInfo({
+    required this.id,
+    required this.name,
+    required this.platform,
+    required this.lastSync,
+    this.seq = 0,
+  });
 
   final String id;
   final String name;
@@ -60,13 +66,15 @@ class DeviceInfo {
   final int seq;
 }
 
-List<int> encodeSegment(String device, int from, int to, List<Op> ops) => utf8.encode(jsonEncode({
-      'v': 1,
-      'device': device,
-      'from': from,
-      'to': to,
-      'ops': [for (final o in ops) o.toJson()],
-    }));
+List<int> encodeSegment(String device, int from, int to, List<Op> ops) => utf8.encode(
+  jsonEncode({
+    'v': 1,
+    'device': device,
+    'from': from,
+    'to': to,
+    'ops': [for (final o in ops) o.toJson()],
+  }),
+);
 
 List<Op> decodeSegment(List<int> bytes) {
   final m = asMap(jsonDecode(utf8.decode(bytes)));
@@ -243,13 +251,15 @@ class SyncEngine {
     final mark = '$deviceName|${todayKey()}|${store.lastSeq ~/ 200}';
     if (store.db.meta('devinfo:${r.id}') == mark) return;
     final key = deviceKey(me);
-    final body = utf8.encode(jsonEncode({
-      'id': me,
-      'name': deviceName,
-      'platform': platform,
-      'last_sync': DateTime.now().millisecondsSinceEpoch,
-      'seq': store.lastSeq,
-    }));
+    final body = utf8.encode(
+      jsonEncode({
+        'id': me,
+        'name': deviceName,
+        'platform': platform,
+        'last_sync': DateTime.now().millisecondsSinceEpoch,
+        'seq': store.lastSeq,
+      }),
+    );
     await r.put(key, await _cipher.seal(body, key));
     store.db.setMeta('devinfo:${r.id}', mark);
   }
@@ -262,13 +272,15 @@ class SyncEngine {
         final data = await r.get(o.key);
         if (data == null) continue;
         final m = asMap(jsonDecode(utf8.decode(await _cipher.open(data, o.key))));
-        out.add(DeviceInfo(
-          id: asStr(m['id']),
-          name: asStr(m['name']),
-          platform: asStr(m['platform']),
-          lastSync: asInt(m['last_sync']),
-          seq: asInt(m['seq']),
-        ));
+        out.add(
+          DeviceInfo(
+            id: asStr(m['id']),
+            name: asStr(m['name']),
+            platform: asStr(m['platform']),
+            lastSync: asInt(m['last_sync']),
+            seq: asInt(m['seq']),
+          ),
+        );
       } on CipherException {
         // 口令不同的设备，跳过
       }

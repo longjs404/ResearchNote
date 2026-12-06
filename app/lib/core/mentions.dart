@@ -2,12 +2,7 @@ import 'model.dart';
 
 /// 文字里的 @人物 和 #项目（或 #标签）。
 class Mentions {
-  Mentions({
-    required this.personIds,
-    required this.projectIds,
-    required this.tags,
-    required this.unknownPersons,
-  });
+  Mentions({required this.personIds, required this.projectIds, required this.tags, required this.unknownPersons});
 
   final Set<String> personIds;
   final Set<String> projectIds;

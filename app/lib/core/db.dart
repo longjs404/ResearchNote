@@ -49,10 +49,10 @@ CREATE INDEX IF NOT EXISTS ix_attachments_owner ON attachments(owner);
 ''';
 
   static String _colType(FT t) => switch (t) {
-        FT.int || FT.bool => 'INTEGER NOT NULL DEFAULT 0',
-        FT.real => 'REAL NOT NULL DEFAULT 0',
-        _ => "TEXT NOT NULL DEFAULT ''",
-      };
+    FT.int || FT.bool => 'INTEGER NOT NULL DEFAULT 0',
+    FT.real => 'REAL NOT NULL DEFAULT 0',
+    _ => "TEXT NOT NULL DEFAULT ''",
+  };
 
   void _migrate() {
     if (!inMemory) raw.execute('PRAGMA journal_mode=WAL');

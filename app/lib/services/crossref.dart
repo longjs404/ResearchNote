@@ -11,8 +11,12 @@ import '../core/util.dart';
 Future<PaperFields?> fetchCrossref(String doi, {http.Client? client}) async {
   final c = client ?? http.Client();
   try {
-    final r = await c.get(Uri.parse('https://api.crossref.org/works/${Uri.encodeComponent(doi.trim())}'),
-        headers: {'User-Agent': 'ResearchNote/1.1 (https://github.com/longjs404/ResearchNote)'}).timeout(const Duration(seconds: 20));
+    final r = await c
+        .get(
+          Uri.parse('https://api.crossref.org/works/${Uri.encodeComponent(doi.trim())}'),
+          headers: {'User-Agent': 'ResearchNote/1.1 (https://github.com/longjs404/ResearchNote)'},
+        )
+        .timeout(const Duration(seconds: 20));
     if (r.statusCode != 200) return null;
     return parseCrossref(asMap(jsonDecode(utf8.decode(r.bodyBytes))));
   } on SocketException {

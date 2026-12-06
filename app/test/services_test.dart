@@ -34,23 +34,35 @@ void main() {
         return http.Response.bytes(utf8.encode('{"error":{"message":"余额不足"}}'), 402);
       }
       if (req.url.host == 'api.anthropic.com') {
-        if (req.method == 'GET') return http.Response('{"data":[{"id":"claude-sonnet-5-5"},{"id":"claude-haiku-5-5"}]}', 200);
+        if (req.method == 'GET') {
+          return http.Response('{"data":[{"id":"claude-sonnet-5-5"},{"id":"claude-haiku-5-5"}]}', 200);
+        }
         expect(req.headers['x-api-key'], 'ak');
         expect(body['system'], contains('科研助理'));
-        return http.Response(jsonEncode({
-          'content': [
-            {'type': 'text', 'text': '{"items":[{"id":"e1","kind":"decision"}]}'}
-          ]
-        }), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+        return http.Response(
+          jsonEncode({
+            'content': [
+              {'type': 'text', 'text': '{"items":[{"id":"e1","kind":"decision"}]}'},
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
       }
       if (req.url.host == 'api.openai.com') {
         expect(body.containsKey('temperature'), isFalse, reason: 'OpenAI 新模型不发 temperature');
         expect(body['max_completion_tokens'], isNotNull);
-        return http.Response(jsonEncode({
-          'choices': [
-            {'message': {'content': '<think>想一想</think>答案是 2'}}
-          ]
-        }), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+        return http.Response(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {'content': '<think>想一想</think>答案是 2'},
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
       }
       return http.Response('not found', 404);
     });
@@ -107,7 +119,13 @@ void main() {
     final md = a.exporter.meeting(m);
     expect(md, contains('# 12 月组会'));
     expect(md, contains('答（'));
-    final minutes = a.exporter.meeting(m, onlyIds: {for (final x in a.repo.entriesOfMeeting(m)) if (x.share) x.id});
+    final minutes = a.exporter.meeting(
+      m,
+      onlyIds: {
+        for (final x in a.repo.entriesOfMeeting(m))
+          if (x.share) x.id,
+      },
+    );
     expect(minutes, contains('决定汇总'));
     expect(minutes, isNot(contains('日累计')));
     expect(a.exporter.person(lin), contains('相关记录'));
@@ -135,12 +153,19 @@ void main() {
 
   test('同步设置：连接码一次填好 OSS、Hub、口令；本机 Hub 优先直接读写文件夹', () async {
     final app = AppState.forTest(tmp.path);
-    final code = ConnectionCode.encode(ConnectionInfo(
-      hubUrls: ['http://100.64.1.2:8765'],
-      hubToken: 'tok',
-      oss: const OssConfig(endpoint: 'oss-cn-beijing.aliyuncs.com', bucket: 'b', accessKeyId: 'k', accessKeySecret: 's'),
-      passphrase: 'secret-pass',
-    ));
+    final code = ConnectionCode.encode(
+      ConnectionInfo(
+        hubUrls: ['http://100.64.1.2:8765'],
+        hubToken: 'tok',
+        oss: const OssConfig(
+          endpoint: 'oss-cn-beijing.aliyuncs.com',
+          bucket: 'b',
+          accessKeyId: 'k',
+          accessKeySecret: 's',
+        ),
+        passphrase: 'secret-pass',
+      ),
+    );
     await app.sync.applyConnection(ConnectionCode.parse(code));
     expect(app.sync.ossEnabled, isTrue);
     expect(app.sync.hubEnabled, isTrue);

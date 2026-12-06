@@ -66,12 +66,13 @@ class AutoBackup {
   List<File> existing() {
     final d = Directory(dir);
     if (!d.existsSync()) return const [];
-    final files = d
-        .listSync()
-        .whereType<File>()
-        .where((f) => p.basename(f.path).startsWith('ResearchNote-备份-') && f.path.endsWith('.zip'))
-        .toList()
-      ..sort((a, b) => p.basename(b.path).compareTo(p.basename(a.path)));
+    final files =
+        d
+            .listSync()
+            .whereType<File>()
+            .where((f) => p.basename(f.path).startsWith('ResearchNote-备份-') && f.path.endsWith('.zip'))
+            .toList()
+          ..sort((a, b) => p.basename(b.path).compareTo(p.basename(a.path)));
     return files;
   }
 

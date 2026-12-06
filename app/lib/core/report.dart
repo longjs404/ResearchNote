@@ -53,14 +53,14 @@ class PeriodReport {
 
   /// 一行概况：会议 12 场 · 决定 8 条 · 完成行动 20 项 …
   String get overview => [
-        '会议 ${meetings.length} 场',
-        '记录 ${entries.length} 条',
-        '决定 ${decisions.length} 条',
-        '完成行动 ${actionsDone.length} 项',
-        '解决问题 ${questionsResolved.length} 个',
-        '新想法 ${ideas.length} 个',
-        if (milestonesAchieved.isNotEmpty) '成果 ${milestonesAchieved.length} 项',
-      ].join(' · ');
+    '会议 ${meetings.length} 场',
+    '记录 ${entries.length} 条',
+    '决定 ${decisions.length} 条',
+    '完成行动 ${actionsDone.length} 项',
+    '解决问题 ${questionsResolved.length} 个',
+    '新想法 ${ideas.length} 个',
+    if (milestonesAchieved.isNotEmpty) '成果 ${milestonesAchieved.length} 项',
+  ].join(' · ');
 
   String toMarkdown(Notes notes) {
     final persons = {for (final p in notes.repo.persons()) p.id: p.name};
@@ -107,7 +107,9 @@ class PeriodReport {
       for (final e in milestonesAchieved)
         '- ${e.doneAt > 0 ? fmtDate(fromMs(e.doneAt)) : fmtDate(e.createdTime)} ${e.body.replaceAll('\n', ' ')}',
     ]);
-    section('计划中的里程碑', [for (final e in milestonesPlanned) '- ${e.due.isEmpty ? '未定日期' : e.due} ${e.body.replaceAll('\n', ' ')}']);
+    section('计划中的里程碑', [
+      for (final e in milestonesPlanned) '- ${e.due.isEmpty ? '未定日期' : e.due} ${e.body.replaceAll('\n', ' ')}',
+    ]);
     section('主要决定（附理由）', [for (final e in decisions) line(e, rationale: true)]);
     section('完成的行动', [for (final e in actionsDone) line(e, owner: true)]);
     section('解决的问题', [
@@ -115,9 +117,13 @@ class PeriodReport {
         '${line(e)}${notes.repo.answersOf(e.id).map((a) => '\n  - 答：${a.body.replaceAll('\n', ' ')}').join()}',
     ]);
     section('新想法', [for (final e in ideas) '${line(e)}${e.status == 'adopted' ? '（已采纳）' : ''}']);
-    section('交流最多的人', [for (final (p, n) in people.take(15)) '- ${p.name}${p.subtitle.isEmpty ? '' : '（${p.subtitle}）'}：$n 场会']);
+    section('交流最多的人', [
+      for (final (p, n) in people.take(15)) '- ${p.name}${p.subtitle.isEmpty ? '' : '（${p.subtitle}）'}：$n 场会',
+    ]);
     section('各项目的记录', [for (final (name, n) in projects.take(20)) '- $name：$n 条']);
-    section('会议列表', [for (final m in meetings) '- ${fmtDate(m.startTime)} ${m.displayTitle}${m.mtype.isEmpty ? '' : '（${m.mtype}）'}']);
+    section('会议列表', [
+      for (final m in meetings) '- ${fmtDate(m.startTime)} ${m.displayTitle}${m.mtype.isEmpty ? '' : '（${m.mtype}）'}',
+    ]);
     return b.toString();
   }
 }
@@ -125,24 +131,31 @@ class PeriodReport {
 DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
 /// 汇总 [from]（含）到 [to]（不含）之间的内容；[projectIds] 非空时只算这些项目（含下级）。
-PeriodReport buildReport(Notes notes, DateTime from, DateTime to, {Set<String> projectIds = const {}, String title = ''}) {
+PeriodReport buildReport(
+  Notes notes,
+  DateTime from,
+  DateTime to, {
+  Set<String> projectIds = const {},
+  String title = '',
+}) {
   final repo = notes.repo;
   final f = _day(from), t = _day(to);
   final scope = projectIds.isEmpty ? null : repo.withDescendants(projectIds);
   final projCache = <String, Set<String>>{};
-  Set<String> projectsOf(Entry e) => projCache.putIfAbsent(e.id, () => {
-        ...repo.entryProjects(e.id),
-        if (e.meeting.isNotEmpty) ...repo.meetingProjects(e.meeting),
-      });
+  Set<String> projectsOf(Entry e) => projCache.putIfAbsent(
+    e.id,
+    () => {...repo.entryProjects(e.id), if (e.meeting.isNotEmpty) ...repo.meetingProjects(e.meeting)},
+  );
   bool inScope(Entry e) => scope == null || projectsOf(e).any(scope.contains);
 
   final entries = repo.entriesBetween(f, t).where((e) => e.kind != Kind.answer).where(inScope).toList();
   final completed = repo.completedBetween(f, t).where(inScope).toList();
-  final meetings = repo
-      .meetings(from: f, to: t.subtract(const Duration(days: 1)), projectIds: projectIds, limit: 5000)
-      .where((m) => !m.planned)
-      .toList()
-    ..sort((a, b) => a.start.compareTo(b.start));
+  final meetings =
+      repo
+          .meetings(from: f, to: t.subtract(const Duration(days: 1)), projectIds: projectIds, limit: 5000)
+          .where((m) => !m.planned)
+          .toList()
+        ..sort((a, b) => a.start.compareTo(b.start));
   final me = repo.me()?.id;
   final metCount = <String, int>{};
   for (final m in meetings) {
@@ -160,13 +173,15 @@ PeriodReport buildReport(Notes notes, DateTime from, DateTime to, {Set<String> p
       projCount[p] = (projCount[p] ?? 0) + 1;
     }
   }
-  final projects = [for (final e in projCount.entries) (repo.projectPath(e.key), e.value)]..sort((a, b) => b.$2.compareTo(a.$2));
-  final planned = repo
-      .entries(const EntryFilter(kinds: {Kind.milestone}, statuses: {'planned'}, limit: 1000))
-      .where(inScope)
-      .where((e) => e.due.isEmpty || (e.due.compareTo(fmtDate(f)) >= 0))
-      .toList()
-    ..sort((a, b) => (a.due.isEmpty ? '9' : a.due).compareTo(b.due.isEmpty ? '9' : b.due));
+  final projects = [for (final e in projCount.entries) (repo.projectPath(e.key), e.value)]
+    ..sort((a, b) => b.$2.compareTo(a.$2));
+  final planned =
+      repo
+          .entries(const EntryFilter(kinds: {Kind.milestone}, statuses: {'planned'}, limit: 1000))
+          .where(inScope)
+          .where((e) => e.due.isEmpty || (e.due.compareTo(fmtDate(f)) >= 0))
+          .toList()
+        ..sort((a, b) => (a.due.isEmpty ? '9' : a.due).compareTo(b.due.isEmpty ? '9' : b.due));
   final stage = notes.stageAt(t.subtract(const Duration(days: 1)));
   return PeriodReport(
     from: f,
@@ -188,7 +203,13 @@ PeriodReport buildReport(Notes notes, DateTime from, DateTime to, {Set<String> p
 
 /// 周回顾额外看的：逾期、久未回复、沉睡的想法、下周要到期的和要开的会。
 class WeeklyExtras {
-  WeeklyExtras({required this.overdue, required this.staleAsked, required this.dormantIdeas, required this.upcoming, required this.planned});
+  WeeklyExtras({
+    required this.overdue,
+    required this.staleAsked,
+    required this.dormantIdeas,
+    required this.upcoming,
+    required this.planned,
+  });
 
   final List<Entry> overdue;
   final List<Entry> staleAsked;

@@ -160,10 +160,14 @@ class RecordingController extends ChangeNotifier {
     try {
       final f = await fileOf(Attachment(a));
       if (f == null) throw MediaException('录音文件还没同步到这台设备');
-      final lines = await media.transcribe(f, long: true, progress: (s) {
-        progress[recordingId] = s;
-        notifyListeners();
-      });
+      final lines = await media.transcribe(
+        f,
+        long: true,
+        progress: (s) {
+          progress[recordingId] = s;
+          notifyListeners();
+        },
+      );
       notes.setTranscript(recordingId, lines, asr: media.asrLabel);
     } on MediaException catch (e) {
       notes.setRecordingStatus(recordingId, 'failed', error: e.message);
@@ -183,7 +187,10 @@ class RecordingController extends ChangeNotifier {
     for (final r in notes.repo.untranscribed()) {
       if (_mine(ET.recording, r.id)) await transcribe(r.id);
     }
-    for (final r in notes.store.db.select("SELECT id FROM entries WHERE deleted = 0 AND origin = 'voice' AND body = ?", [voicePlaceholder])) {
+    for (final r in notes.store.db.select(
+      "SELECT id FROM entries WHERE deleted = 0 AND origin = 'voice' AND body = ?",
+      [voicePlaceholder],
+    )) {
       final id = r['id'] as String;
       if (_mine(ET.entry, id)) await transcribeMemo(id);
     }
@@ -205,7 +212,8 @@ class RecordingController extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool get memoTooLong => memoStarted != null && DateTime.now().difference(memoStarted!) > const Duration(minutes: 4, seconds: 50);
+  bool get memoTooLong =>
+      memoStarted != null && DateTime.now().difference(memoStarted!) > const Duration(minutes: 4, seconds: 50);
 
   Future<void> cancelMemo() async {
     if (!memoRecording) return;
@@ -233,7 +241,11 @@ class RecordingController extends ChangeNotifier {
     if (f == null) return null;
     final id = notes.addEntry(kind: kind, body: voicePlaceholder, meeting: meeting, section: section, origin: 'voice');
     final bytes = await f.readAsBytes();
-    await attach(id, bytes, '语音 ${fmtDate(started)} ${two(started.hour)}${two(started.minute)}${two(started.second)}.wav');
+    await attach(
+      id,
+      bytes,
+      '语音 ${fmtDate(started)} ${two(started.hour)}${two(started.minute)}${two(started.second)}.wav',
+    );
     try {
       f.deleteSync();
     } catch (_) {}
@@ -260,7 +272,9 @@ class RecordingController extends ChangeNotifier {
         final kindNow = e.kind;
         notes.updateBody(entryId, text);
         final quick = notes.repo.entry(entryId);
-        if (quick != null && kindNow == Kind.idea && text.startsWith(RegExp(r'[?？]|问[：:]'))) notes.setKind(entryId, Kind.question);
+        if (quick != null && kindNow == Kind.idea && text.startsWith(RegExp(r'[?？]|问[：:]'))) {
+          notes.setKind(entryId, Kind.question);
+        }
       } else {
         notes.updateBody(entryId, '${e.body}\n（语音）$text');
       }

@@ -29,11 +29,8 @@ class IcsEvent {
   final int alarmMinutes;
 }
 
-String _esc(String s) => s
-    .replaceAll(r'\', r'\\')
-    .replaceAll(';', r'\;')
-    .replaceAll(',', r'\,')
-    .replaceAll(RegExp(r'\r?\n'), r'\n');
+String _esc(String s) =>
+    s.replaceAll(r'\', r'\\').replaceAll(';', r'\;').replaceAll(',', r'\,').replaceAll(RegExp(r'\r?\n'), r'\n');
 
 String _utc(DateTime d) {
   final u = d.toUtc();
@@ -111,19 +108,21 @@ List<IcsEvent> calendarEvents(Notes notes, {DateTime? now, bool includePast = fa
   final t = now ?? DateTime.now();
   final persons = {for (final p in repo.persons()) p.id: p.name};
   final out = <IcsEvent>[];
-  for (final e in repo.dueBetween(includePast ? DateTime(2000) : t.subtract(const Duration(days: 30)), DateTime(t.year + 5))) {
+  for (final e in repo.dueBetween(
+    includePast ? DateTime(2000) : t.subtract(const Duration(days: 30)),
+    DateTime(t.year + 5),
+  )) {
     final who = e.owner.isEmpty ? '' : '（${persons[e.owner] ?? ''}）';
-    out.add(IcsEvent(
-      uid: 'due-${e.id}',
-      title: '${e.kind == Kind.milestone ? '成果' : '截止'}：${firstLine(e.body, max: 60)}$who',
-      description: e.body,
-      allDay: e.due,
-    ));
+    out.add(
+      IcsEvent(
+        uid: 'due-${e.id}',
+        title: '${e.kind == Kind.milestone ? '成果' : '截止'}：${firstLine(e.body, max: 60)}$who',
+        description: e.body,
+        allDay: e.due,
+      ),
+    );
   }
-  final meetings = [
-    ...repo.plannedMeetings(),
-    ...repo.meetings(from: t, limit: 200).where((m) => !m.planned),
-  ];
+  final meetings = [...repo.plannedMeetings(), ...repo.meetings(from: t, limit: 200).where((m) => !m.planned)];
   final seen = <String>{};
   for (final m in meetings) {
     if (seen.add(m.id)) out.add(meetingEvent(notes, m, persons: persons));
@@ -135,7 +134,12 @@ IcsEvent meetingEvent(Notes notes, Meeting m, {Map<String, String>? persons}) {
   final repo = notes.repo;
   final names = persons ?? {for (final p in repo.persons()) p.id: p.name};
   final att = repo.attendees(m.id).map((id) => names[id] ?? '').where((s) => s.isNotEmpty).join('、');
-  final agenda = repo.agenda(m.id).map((id) => repo.entry(id)).whereType<Entry>().map((e) => '· ${firstLine(e.body, max: 80)}').join('\n');
+  final agenda = repo
+      .agenda(m.id)
+      .map((id) => repo.entry(id))
+      .whereType<Entry>()
+      .map((e) => '· ${firstLine(e.body, max: 80)}')
+      .join('\n');
   return IcsEvent(
     uid: 'meeting-${m.id}',
     title: m.displayTitle,

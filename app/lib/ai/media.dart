@@ -91,7 +91,8 @@ class MediaService {
 
   Map<String, dynamic> get _raw => settings.section('ai_media');
 
-  void _save(String key, Map<String, dynamic> v) => settings.setSection('ai_media', {...Map<String, dynamic>.from(_raw), key: v});
+  void _save(String key, Map<String, dynamic> v) =>
+      settings.setSection('ai_media', {...Map<String, dynamic>.from(_raw), key: v});
 
   MediaChoice _choice(String key, Map<String, String> defaults) {
     final m = asMap(_raw[key]);
@@ -115,12 +116,8 @@ class MediaService {
   bool get asrDiarize => asrOptions['diarize'] != false;
   bool get asrAuto => asrOptions['auto'] != false;
 
-  void setAsrOptions({String? lang, bool? diarize, bool? auto}) => _save('asr', {
-        ...asrOptions,
-        'lang': ?lang,
-        'diarize': ?diarize,
-        'auto': ?auto,
-      });
+  void setAsrOptions({String? lang, bool? diarize, bool? auto}) =>
+      _save('asr', {...asrOptions, 'lang': ?lang, 'diarize': ?diarize, 'auto': ?auto});
 
   Map<String, dynamic> exportForConnection() => Map<String, dynamic>.from(_raw);
 
@@ -157,7 +154,14 @@ class MediaService {
     if (ep == null) throw MediaException('看图用的 ${providerById(ch.provider)?.label} 还没有填 API Key');
     final (base, key, spec) = ep;
     final model = ch.model.isNotEmpty ? ch.model : llm.config(ch.provider).effectiveModel;
-    final client = LlmClient(spec: spec, label: llm.config(ch.provider).effectiveLabel, baseUrl: base, apiKey: key, model: model, client: httpClient);
+    final client = LlmClient(
+      spec: spec,
+      label: llm.config(ch.provider).effectiveLabel,
+      baseUrl: base,
+      apiKey: key,
+      model: model,
+      client: httpClient,
+    );
     try {
       return await client.vision(prompt, images, maxTokens: maxTokens);
     } on AiException catch (e) {
@@ -180,11 +184,15 @@ class MediaService {
     final c = _http;
     try {
       for (var i = 0; i < texts.length; i += 10) {
-        final batch = [for (final t in texts.skip(i).take(10)) t.length > 2000 ? t.substring(0, 2000) : (t.isEmpty ? ' ' : t)];
+        final batch = [
+          for (final t in texts.skip(i).take(10)) t.length > 2000 ? t.substring(0, 2000) : (t.isEmpty ? ' ' : t),
+        ];
         final r = await c
-            .post(Uri.parse('$base/embeddings'),
-                headers: {if (key.isNotEmpty) 'Authorization': 'Bearer $key', 'Content-Type': 'application/json'},
-                body: jsonEncode({'model': ch.model, 'input': batch, 'encoding_format': 'float'}))
+            .post(
+              Uri.parse('$base/embeddings'),
+              headers: {if (key.isNotEmpty) 'Authorization': 'Bearer $key', 'Content-Type': 'application/json'},
+              body: jsonEncode({'model': ch.model, 'input': batch, 'encoding_format': 'float'}),
+            )
             .timeout(const Duration(seconds: 60));
         final text = utf8.decode(r.bodyBytes, allowMalformed: true);
         if (r.statusCode != 200) throw MediaException('向量接口返回 ${r.statusCode}：${_detail(text)}');
@@ -230,7 +238,15 @@ class MediaService {
         final t = FileTranscriber(apiKey: key, baseUrl: base, client: c);
         return await t.transcribe(file, languages: _hints(asrLang), diarize: asrDiarize, progress: progress);
       }
-      return await openAiTranscribe(c, base: base, key: key, model: ch.model, file: file, lang: asrLang, progress: progress);
+      return await openAiTranscribe(
+        c,
+        base: base,
+        key: key,
+        model: ch.model,
+        file: file,
+        lang: asrLang,
+        progress: progress,
+      );
     } on SocketException catch (e) {
       throw MediaException('语音转写连不上：${e.message}');
     } on TimeoutException {
@@ -241,10 +257,10 @@ class MediaService {
   }
 
   static List<String> _hints(String lang) => switch (lang) {
-        'zh' => const ['zh'],
-        'en' => const ['en'],
-        _ => const ['zh', 'en'],
-      };
+    'zh' => const ['zh'],
+    'en' => const ['en'],
+    _ => const ['zh', 'en'],
+  };
 }
 
 String _detail(String body) {
@@ -259,27 +275,35 @@ String _detail(String body) {
 }
 
 /// 百炼千问语音识别（短语音，OpenAI 兼容接口，音频 Base64 放在消息里）。
-Future<String> qwenAsr(http.Client c, {required String base, required String key, required Uint8List wav, String lang = 'auto'}) async {
+Future<String> qwenAsr(
+  http.Client c, {
+  required String base,
+  required String key,
+  required Uint8List wav,
+  String lang = 'auto',
+}) async {
   final origin = Uri.tryParse(base)?.origin ?? 'https://dashscope.aliyuncs.com';
   final r = await c
-      .post(Uri.parse('$origin/compatible-mode/v1/chat/completions'),
-          headers: {'Authorization': 'Bearer $key', 'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'model': 'qwen3-asr-flash',
-            'messages': [
-              {
-                'role': 'user',
-                'content': [
-                  {
-                    'type': 'input_audio',
-                    'input_audio': {'data': 'data:audio/wav;base64,${base64Encode(wav)}'},
-                  },
-                ],
-              },
-            ],
-            'stream': false,
-            'asr_options': {if (lang != 'auto') 'language': lang, 'enable_itn': true},
-          }))
+      .post(
+        Uri.parse('$origin/compatible-mode/v1/chat/completions'),
+        headers: {'Authorization': 'Bearer $key', 'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'model': 'qwen3-asr-flash',
+          'messages': [
+            {
+              'role': 'user',
+              'content': [
+                {
+                  'type': 'input_audio',
+                  'input_audio': {'data': 'data:audio/wav;base64,${base64Encode(wav)}'},
+                },
+              ],
+            },
+          ],
+          'stream': false,
+          'asr_options': {if (lang != 'auto') 'language': lang, 'enable_itn': true},
+        }),
+      )
       .timeout(const Duration(seconds: 90));
   final text = utf8.decode(r.bodyBytes, allowMalformed: true);
   if (r.statusCode != 200) throw MediaException('百炼语音识别返回 ${r.statusCode}：${_detail(text)}');
@@ -289,8 +313,15 @@ Future<String> qwenAsr(http.Client c, {required String base, required String key
 }
 
 /// OpenAI 兼容的 /audio/transcriptions（OpenAI、Groq、硅基流动等）。能拿到分段时间就用分段。
-Future<List<TranscriptLine>> openAiTranscribe(http.Client c,
-    {required String base, required String key, required String model, required File file, String lang = 'auto', void Function(String)? progress}) async {
+Future<List<TranscriptLine>> openAiTranscribe(
+  http.Client c, {
+  required String base,
+  required String key,
+  required String model,
+  required File file,
+  String lang = 'auto',
+  void Function(String)? progress,
+}) async {
   final size = await file.length();
   if (size > 25 * 1024 * 1024) {
     throw MediaException('录音有 ${humanBytes(size)}，超过这家接口 25 MB 的上限：长录音请改用阿里云百炼（paraformer-v2，支持几小时的录音和说话人分离）');
@@ -327,7 +358,11 @@ List<TranscriptLine> parseOpenAiTranscript(String body) {
     return [
       for (final s in segs.map(asMap))
         if (asStr(s['text']).trim().isNotEmpty)
-          TranscriptLine((asDouble(s['start']) * 1000).round(), (asDouble(s['end']) * 1000).round(), asStr(s['text']).trim()),
+          TranscriptLine(
+            (asDouble(s['start']) * 1000).round(),
+            (asDouble(s['end']) * 1000).round(),
+            asStr(s['text']).trim(),
+          ),
     ];
   }
   final t = asStr(m['text']).trim();
@@ -337,9 +372,13 @@ List<TranscriptLine> parseOpenAiTranscript(String body) {
 /// 阿里云百炼（DashScope）录音文件识别：先传到百炼的免费临时存储（48 小时），再提交 paraformer-v2 异步任务。
 /// 来自 HydroSpeak 的同一套实现，这里加了说话人分离和中英文混合。
 class FileTranscriber {
-  FileTranscriber({required this.apiKey, String baseUrl = 'https://dashscope.aliyuncs.com', required http.Client client, this.pollEvery = const Duration(seconds: 3)})
-      : base = _origin(baseUrl),
-        _http = client;
+  FileTranscriber({
+    required this.apiKey,
+    String baseUrl = 'https://dashscope.aliyuncs.com',
+    required http.Client client,
+    this.pollEvery = const Duration(seconds: 3),
+  }) : base = _origin(baseUrl),
+       _http = client;
 
   final String apiKey;
   final String base;
@@ -369,9 +408,15 @@ class FileTranscriber {
   }
 
   Future<String> upload(File file) async {
-    final p = asMap(_json(
-        await _http.get(Uri.parse('$base/api/v1/uploads').replace(queryParameters: {'action': 'getPolicy', 'model': model}), headers: _auth),
-        '获取上传凭证')['data']);
+    final p = asMap(
+      _json(
+        await _http.get(
+          Uri.parse('$base/api/v1/uploads').replace(queryParameters: {'action': 'getPolicy', 'model': model}),
+          headers: _auth,
+        ),
+        '获取上传凭证',
+      )['data'],
+    );
     final maxMb = asInt(p['max_file_size_mb']);
     final size = await file.length();
     if (maxMb > 0 && size > maxMb * 1024 * 1024) {
@@ -393,30 +438,35 @@ class FileTranscriber {
     return 'oss://$key';
   }
 
-  Future<List<TranscriptLine>> transcribe(File file,
-      {List<String> languages = const ['zh', 'en'], bool diarize = true, void Function(String)? progress, Duration timeout = const Duration(minutes: 60)}) async {
+  Future<List<TranscriptLine>> transcribe(
+    File file, {
+    List<String> languages = const ['zh', 'en'],
+    bool diarize = true,
+    void Function(String)? progress,
+    Duration timeout = const Duration(minutes: 60),
+  }) async {
     progress?.call('正在上传录音…');
     final url = await upload(file);
     progress?.call('已提交，排队识别…');
     final sub = _json(
-        await _http.post(Uri.parse('$base/api/v1/services/audio/asr/transcription'),
-            headers: {
-              ..._auth,
-              'Content-Type': 'application/json',
-              'X-DashScope-Async': 'enable',
-              'X-DashScope-OssResourceResolve': 'enable',
-            },
-            body: jsonEncode({
-              'model': model,
-              'input': {
-                'file_urls': [url]
-              },
-              'parameters': {
-                'language_hints': languages,
-                if (diarize) 'diarization_enabled': true,
-              },
-            })),
-        '提交识别任务');
+      await _http.post(
+        Uri.parse('$base/api/v1/services/audio/asr/transcription'),
+        headers: {
+          ..._auth,
+          'Content-Type': 'application/json',
+          'X-DashScope-Async': 'enable',
+          'X-DashScope-OssResourceResolve': 'enable',
+        },
+        body: jsonEncode({
+          'model': model,
+          'input': {
+            'file_urls': [url],
+          },
+          'parameters': {'language_hints': languages, if (diarize) 'diarization_enabled': true},
+        }),
+      ),
+      '提交识别任务',
+    );
     final taskId = asStr(asMap(sub['output'])['task_id']);
     if (taskId.isEmpty) throw MediaException('提交识别任务失败：没有返回任务号');
     final deadline = DateTime.now().add(timeout);
@@ -454,9 +504,13 @@ class FileTranscriber {
 
 /// paraformer 的识别结果 → 句子（有说话人分离时标“说话人1、2…”）。
 List<TranscriptLine> parseParaformer(Map<String, dynamic> j) => [
-      for (final tr in asList(j['transcripts']).map(asMap))
-        for (final s in asList(tr['sentences']).map(asMap))
-          if (asStr(s['text']).trim().isNotEmpty)
-            TranscriptLine(asInt(s['begin_time']), asInt(s['end_time']), asStr(s['text']).trim(),
-                speaker: s.containsKey('speaker_id') ? '说话人${asInt(s['speaker_id']) + 1}' : ''),
-    ];
+  for (final tr in asList(j['transcripts']).map(asMap))
+    for (final s in asList(tr['sentences']).map(asMap))
+      if (asStr(s['text']).trim().isNotEmpty)
+        TranscriptLine(
+          asInt(s['begin_time']),
+          asInt(s['end_time']),
+          asStr(s['text']).trim(),
+          speaker: s.containsKey('speaker_id') ? '说话人${asInt(s['speaker_id']) + 1}' : '',
+        ),
+];

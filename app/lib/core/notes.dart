@@ -84,7 +84,10 @@ class Notes {
     Set<String> agenda = const {},
     bool planned = false,
   }) {
-    final secs = [for (final s in sections) if (s.trim().isNotEmpty) Section(store.newId(), s.trim()).toJson()];
+    final secs = [
+      for (final s in sections)
+        if (s.trim().isNotEmpty) Section(store.newId(), s.trim()).toJson(),
+    ];
     late String id;
     store.db.tx(() {
       id = store.create(ET.meeting, {
@@ -106,8 +109,9 @@ class Notes {
 
   void updateMeeting(String id, Map<String, Object?> fields) => store.update(ET.meeting, id, fields);
 
-  void setSections(String meetingId, List<Section> sections) =>
-      store.update(ET.meeting, meetingId, {'sections': [for (final s in sections) s.toJson()]});
+  void setSections(String meetingId, List<Section> sections) => store.update(ET.meeting, meetingId, {
+    'sections': [for (final s in sections) s.toJson()],
+  });
 
   String addSection(String meetingId, String name) {
     final m = repo.meeting(meetingId);
@@ -117,10 +121,8 @@ class Notes {
     return s.id;
   }
 
-  void endMeeting(String id, {bool ended = true}) => store.update(ET.meeting, id, {
-        'status': ended ? 'done' : 'live',
-        if (ended) 'ends': _now,
-      });
+  void endMeeting(String id, {bool ended = true}) =>
+      store.update(ET.meeting, id, {'status': ended ? 'done' : 'live', if (ended) 'ends': _now});
 
   void setAttendees(String meetingId, Set<String> ids) => store.setLinks(meetingId, Rel.attendee, ids);
 
@@ -261,10 +263,10 @@ class Notes {
 
   /// 把记录挪到某次会议（或从会议里拿出来）、某个主题框。
   void moveEntry(String id, {String? meeting, String? section}) => store.update(ET.entry, id, {
-        'meeting': ?meeting,
-        'section': ?section,
-        if (meeting != null && meeting.isNotEmpty) 'filed': true,
-      });
+    'meeting': ?meeting,
+    'section': ?section,
+    if (meeting != null && meeting.isNotEmpty) 'filed': true,
+  });
 
   void deleteEntry(String id) => store.delete(ET.entry, id);
 
@@ -272,8 +274,20 @@ class Notes {
 
   // ───────────────────────── 附件 ─────────────────────────
 
-  String addAttachment({required String owner, required String name, required String mime, required int size, required String sha}) =>
-      store.create(ET.attachment, {'owner': owner, 'name': name, 'mime': mime, 'size': size, 'sha': sha, 'created': _now});
+  String addAttachment({
+    required String owner,
+    required String name,
+    required String mime,
+    required int size,
+    required String sha,
+  }) => store.create(ET.attachment, {
+    'owner': owner,
+    'name': name,
+    'mime': mime,
+    'size': size,
+    'sha': sha,
+    'created': _now,
+  });
 
   // ───────────────────────── 同步设置：类型、角色、模板、视图 ─────────────────────────
 
@@ -399,7 +413,9 @@ class Notes {
         store.update(ET.entry, a.id, {'parent': keepId});
       }
       final fields = <String, Object?>{};
-      if (drop.body.trim().isNotEmpty && drop.body.trim() != keep.body.trim() && !keep.body.contains(drop.body.trim())) {
+      if (drop.body.trim().isNotEmpty &&
+          drop.body.trim() != keep.body.trim() &&
+          !keep.body.contains(drop.body.trim())) {
         fields['body'] = '${keep.body}\n（合并）${drop.body.trim()}';
       }
       final tags = {...keep.tagList, ...drop.tagList}.join(' ');
@@ -418,12 +434,18 @@ class Notes {
     final keep = repo.person(keepId), drop = repo.person(dropId);
     if (keep == null || drop == null || keepId == dropId || drop.isMe) return;
     store.db.tx(() {
-      for (final r in store.db.select('SELECT src, rel, dst FROM links WHERE active = 1 AND (src = ? OR dst = ?)', [dropId, dropId])) {
+      for (final r in store.db.select('SELECT src, rel, dst FROM links WHERE active = 1 AND (src = ? OR dst = ?)', [
+        dropId,
+        dropId,
+      ])) {
         final src = r['src'] as String, rel = r['rel'] as String, dst = r['dst'] as String;
         store.setLink(src, rel, dst, active: false);
         store.setLink(src == dropId ? keepId : src, rel, dst == dropId ? keepId : dst);
       }
-      for (final r in store.db.select('SELECT id, speaker, owner FROM entries WHERE speaker = ? OR owner = ?', [dropId, dropId])) {
+      for (final r in store.db.select('SELECT id, speaker, owner FROM entries WHERE speaker = ? OR owner = ?', [
+        dropId,
+        dropId,
+      ])) {
         store.update(ET.entry, r['id'] as String, {
           if (r['speaker'] == dropId) 'speaker': keepId,
           if (r['owner'] == dropId) 'owner': keepId,
@@ -434,7 +456,9 @@ class Notes {
       for (final f in const ['org', 'title', 'email', 'phone', 'research', 'role', 'met']) {
         if (asStr(keep.raw[f]).isEmpty && asStr(drop.raw[f]).isNotEmpty) fields[f] = drop.raw[f];
       }
-      if (drop.notes.trim().isNotEmpty) fields['notes'] = keep.notes.trim().isEmpty ? drop.notes : '${keep.notes}\n\n${drop.notes}';
+      if (drop.notes.trim().isNotEmpty) {
+        fields['notes'] = keep.notes.trim().isEmpty ? drop.notes : '${keep.notes}\n\n${drop.notes}';
+      }
       store.update(ET.person, keepId, fields);
       store.delete(ET.person, dropId);
     });
@@ -460,7 +484,10 @@ class Notes {
       for (final r in store.db.select("SELECT id, tags FROM entries WHERE deleted = 0 AND tags != ''")) {
         final tags = asStr(r['tags']).split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
         if (!tags.contains(from)) continue;
-        final next = <String>{for (final t in tags) if (t == from) target else t}..remove('');
+        final next = <String>{
+          for (final t in tags)
+            if (t == from) target else t,
+        }..remove('');
         store.update(ET.entry, r['id'] as String, {'tags': next.join(' ')});
         n++;
       }
@@ -477,7 +504,8 @@ class Notes {
       if (old != null) {
         final fill = <String, Object?>{
           for (final e in fields.entries)
-            if (e.key != 'doi' && asStr(e.value).isNotEmpty && asStr(e.value) != '0' && _blank(old.raw[e.key])) e.key: e.value,
+            if (e.key != 'doi' && asStr(e.value).isNotEmpty && asStr(e.value) != '0' && _blank(old.raw[e.key]))
+              e.key: e.value,
         };
         if (fill.isNotEmpty) store.update(ET.paper, old.id, fill);
         return old.id;
@@ -515,19 +543,22 @@ class Notes {
 
   // ───────────────────────── 录音 ─────────────────────────
 
-  String createRecording({required String meeting, String? id, int? started}) => store.create(
-      ET.recording, {'meeting': meeting, 'started': started ?? _now, 'status': '', 'created': _now},
-      id: id);
+  String createRecording({required String meeting, String? id, int? started}) => store.create(ET.recording, {
+    'meeting': meeting,
+    'started': started ?? _now,
+    'status': '',
+    'created': _now,
+  }, id: id);
 
   void finishRecording(String id, {required String att, required int durationMs}) =>
       store.update(ET.recording, id, {'att': att, 'duration': durationMs});
 
   void setTranscript(String id, List<TranscriptLine> lines, {String asr = ''}) => store.update(ET.recording, id, {
-        'transcript': [for (final l in lines) l.toJson()],
-        'status': 'done',
-        'error': '',
-        'asr': asr,
-      });
+    'transcript': [for (final l in lines) l.toJson()],
+    'status': 'done',
+    'error': '',
+    'asr': asr,
+  });
 
   void setRecordingStatus(String id, String status, {String error = ''}) =>
       store.update(ET.recording, id, {'status': status, 'error': error});
@@ -538,12 +569,16 @@ class Notes {
 
   List<CareerStage> careerStages() {
     final v = store.setting('career_stages');
-    final list = [for (final e in asList(v)) if (e is Map) CareerStage.fromJson(asMap(e))];
+    final list = [
+      for (final e in asList(v))
+        if (e is Map) CareerStage.fromJson(asMap(e)),
+    ];
     list.sort((a, b) => a.from.compareTo(b.from));
     return list;
   }
 
-  void setCareerStages(List<CareerStage> stages) => store.setSetting('career_stages', [for (final s in stages) s.toJson()]);
+  void setCareerStages(List<CareerStage> stages) =>
+      store.setSetting('career_stages', [for (final s in stages) s.toJson()]);
 
   /// 某天所处的阶段。
   CareerStage? stageAt(DateTime d) {
@@ -563,7 +598,8 @@ class Notes {
   bool aiAllowed(Entry e, {Map<String, bool>? cache}) {
     if (e.noai) return false;
     final c = cache ?? <String, bool>{};
-    bool blocked(String etype, String id) => c.putIfAbsent('$etype:$id', () => asBool(store.rawRow(etype, id)?['noai']));
+    bool blocked(String etype, String id) =>
+        c.putIfAbsent('$etype:$id', () => asBool(store.rawRow(etype, id)?['noai']));
     if (e.meeting.isNotEmpty && blocked(ET.meeting, e.meeting)) return false;
     for (final p in repo.entryPersons(e.id)) {
       if (blocked(ET.person, p)) return false;
@@ -583,14 +619,20 @@ class Notes {
   /// 去掉不能发给大模型的记录。
   List<Entry> aiFilter(Iterable<Entry> entries) {
     final cache = <String, bool>{};
-    return [for (final e in entries) if (aiAllowed(e, cache: cache)) e];
+    return [
+      for (final e in entries)
+        if (aiAllowed(e, cache: cache)) e,
+    ];
   }
 
   // ───────────────────────── 重复问题 ─────────────────────────
 
   /// 和这段文字很像的未解决问题。
-  List<(Entry, double)> similarOpenQuestions(String text, {String? exclude}) =>
-      similarEntries(text, repo.entries(const EntryFilter(kinds: {Kind.question}, onlyOpen: true, limit: 2000)), exclude: exclude);
+  List<(Entry, double)> similarOpenQuestions(String text, {String? exclude}) => similarEntries(
+    text,
+    repo.entries(const EntryFilter(kinds: {Kind.question}, onlyOpen: true, limit: 2000)),
+    exclude: exclude,
+  );
 }
 
 /// 职业阶段：博士、博后、研究员……按日期自动归属，写年度总结和阶段总结时用。
@@ -611,8 +653,13 @@ class CareerStage {
 
   Map<String, String> toJson() => {'id': id, 'name': name, 'org': org, 'from': from, 'to': to};
 
-  static CareerStage fromJson(Map<String, dynamic> m) =>
-      CareerStage(id: asStr(m['id']), name: asStr(m['name']), org: asStr(m['org']), from: asStr(m['from']), to: asStr(m['to']));
+  static CareerStage fromJson(Map<String, dynamic> m) => CareerStage(
+    id: asStr(m['id']),
+    name: asStr(m['name']),
+    org: asStr(m['org']),
+    from: asStr(m['from']),
+    to: asStr(m['to']),
+  );
 
   CareerStage copyWith({String? name, String? org, String? from, String? to}) =>
       CareerStage(id: id, name: name ?? this.name, org: org ?? this.org, from: from ?? this.from, to: to ?? this.to);

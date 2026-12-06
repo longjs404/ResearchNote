@@ -22,7 +22,9 @@ List<PaperFields> parsePapers(String text) {
   if (RegExp(r'^TY  - ', multiLine: true).hasMatch(t)) return parseRis(t);
   // 一行一个 DOI 也行
   final dois = findDois(t);
-  return [for (final d in dois) {'doi': d}];
+  return [
+    for (final d in dois) {'doi': d},
+  ];
 }
 
 List<PaperFields> parseRis(String text) {
@@ -106,7 +108,10 @@ List<PaperFields> parseBibtex(String text) {
     final key = comma < 0 ? inner.trim() : inner.substring(0, comma).trim();
     final fields = _bibFields(comma < 0 ? '' : inner.substring(comma + 1));
     String g(String k) => _clean((fields[k] ?? '').replaceAll(RegExp(r'[{}]'), ''));
-    final authors = g('author').split(RegExp(r'\s+and\s+', caseSensitive: false)).map((a) => a.trim()).where((a) => a.isNotEmpty);
+    final authors = g('author')
+        .split(RegExp(r'\s+and\s+', caseSensitive: false))
+        .map((a) => a.trim())
+        .where((a) => a.isNotEmpty);
     final f = <String, Object?>{
       'title': g('title'),
       'authors': authors.join('; '),
@@ -116,7 +121,11 @@ List<PaperFields> parseBibtex(String text) {
       'url': g('url'),
       'citekey': key,
       'abstract': g('abstract'),
-      'tags': g('keywords').split(RegExp(r'[;,]')).map((k) => k.trim().replaceAll(RegExp(r'\s+'), '_')).where((k) => k.isNotEmpty).join(' '),
+      'tags': g('keywords')
+          .split(RegExp(r'[;,]'))
+          .map((k) => k.trim().replaceAll(RegExp(r'\s+'), '_'))
+          .where((k) => k.isNotEmpty)
+          .join(' '),
     };
     if (asStr(f['title']).isNotEmpty || asStr(f['doi']).isNotEmpty) out.add(f);
   }
@@ -175,9 +184,9 @@ List<PaperFields> parseEndNoteXml(String text) {
   final out = <PaperFields>[];
   for (final r in doc.findAllElements('record')) {
     XmlElement? one(String name) => r.findAllElements(name).firstOrNull;
-    final authors = [
-      for (final a in r.findAllElements('authors').expand((x) => x.findElements('author'))) txt(a),
-    ].where((a) => a.isNotEmpty).toList();
+    final authors = [for (final a in r.findAllElements('authors').expand((x) => x.findElements('author'))) txt(a)]
+        .where((a) => a.isNotEmpty)
+        .toList();
     final titles = r.findAllElements('titles').firstOrNull;
     final urls = [for (final u in r.findAllElements('url')) txt(u)].where((u) => u.isNotEmpty).toList();
     final f = <String, Object?>{
@@ -191,7 +200,9 @@ List<PaperFields> parseEndNoteXml(String text) {
       'url': urls.firstOrNull ?? '',
       'endnote': txt(one('rec-number')),
       'abstract': txt(one('abstract')),
-      'tags': [for (final k in r.findAllElements('keyword')) txt(k).replaceAll(RegExp(r'\s+'), '_')].where((k) => k.isNotEmpty).join(' '),
+      'tags': [for (final k in r.findAllElements('keyword')) txt(k).replaceAll(RegExp(r'\s+'), '_')]
+          .where((k) => k.isNotEmpty)
+          .join(' '),
     };
     if (asStr(f['title']).isNotEmpty || asStr(f['doi']).isNotEmpty) out.add(f);
   }

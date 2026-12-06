@@ -240,7 +240,12 @@ void main() {
       d.notes.addEntry(kind: Kind.action, body: '逾期的', due: '2026-12-01', owner: me);
       d.notes.addEntry(kind: Kind.action, body: '周五的', due: '2026-12-11', owner: lin);
       d.notes.addEntry(kind: Kind.idea, body: '老想法');
-      final planned = d.notes.createMeeting(title: '下周一对一', start: DateTime(2026, 12, 14, 10), attendees: {lin}, planned: true);
+      final planned = d.notes.createMeeting(
+        title: '下周一对一',
+        start: DateTime(2026, 12, 14, 10),
+        attendees: {lin},
+        planned: true,
+      );
       expect(d.repo.overdue(now: mon).length, 1);
       expect(d.repo.dueBetween(mon, mon.add(const Duration(days: 7))).length, 1);
       expect(d.repo.waitingOnOthers(me).length, 1);
@@ -259,22 +264,28 @@ void main() {
 
   group('导入导出与维护', () {
     test('RIS、BibTeX、EndNote XML、Crossref', () {
-      final ris = parseRis('TY  - JOUR\nAU  - Immerzeel, W. W.\nAU  - Lutz, A.\nTI  - Importance and vulnerability\n  of the world water towers\n'
-          'PY  - 2020\nJO  - Nature\nDO  - 10.1038/s41586-019-1822-y\nID  - 42\nKW  - water towers\nER  - \n');
+      final ris = parseRis(
+        'TY  - JOUR\nAU  - Immerzeel, W. W.\nAU  - Lutz, A.\nTI  - Importance and vulnerability\n  of the world water towers\n'
+        'PY  - 2020\nJO  - Nature\nDO  - 10.1038/s41586-019-1822-y\nID  - 42\nKW  - water towers\nER  - \n',
+      );
       expect(ris.single['title'], 'Importance and vulnerability of the world water towers');
       expect(ris.single['authors'], 'Immerzeel, W. W.; Lutz, A.');
       expect(ris.single['year'], 2020);
       expect(ris.single['endnote'], '42');
       expect(ris.single['tags'], 'water_towers');
-      final bib = parseBibtex('@article{long2024,\n  title={Machine learning {post-processing}},\n  author={Long, Junshui and Wang, Lei},\n'
-          '  journal={Earth\'s Future}, year=2024, doi={10.1029/2023EF003000}\n}');
+      final bib = parseBibtex(
+        '@article{long2024,\n  title={Machine learning {post-processing}},\n  author={Long, Junshui and Wang, Lei},\n'
+        '  journal={Earth\'s Future}, year=2024, doi={10.1029/2023EF003000}\n}',
+      );
       expect(bib.single['citekey'], 'long2024');
       expect(bib.single['title'], 'Machine learning post-processing');
       expect(bib.single['authors'], 'Long, Junshui; Wang, Lei');
-      final xml = parseEndNoteXml('<xml><records><record><rec-number>7</rec-number><contributors><authors><author><style>Yao, T.</style></author>'
-          '</authors></contributors><titles><title><style>Third Pole</style></title><secondary-title>Nature Climate Change</secondary-title></titles>'
-          '<dates><year><style>2012</style></year></dates><electronic-resource-num><style>10.1038/nclimate1580</style></electronic-resource-num>'
-          '</record></records></xml>');
+      final xml = parseEndNoteXml(
+        '<xml><records><record><rec-number>7</rec-number><contributors><authors><author><style>Yao, T.</style></author>'
+        '</authors></contributors><titles><title><style>Third Pole</style></title><secondary-title>Nature Climate Change</secondary-title></titles>'
+        '<dates><year><style>2012</style></year></dates><electronic-resource-num><style>10.1038/nclimate1580</style></electronic-resource-num>'
+        '</record></records></xml>',
+      );
       expect(xml.single['endnote'], '7');
       expect(xml.single['venue'], 'Nature Climate Change');
       expect(parsePapers('10.1038/nclimate1580\n10.5194/hess-27-1-2023').length, 2);
@@ -282,17 +293,17 @@ void main() {
         'message': {
           'title': ['A title'],
           'author': [
-            {'given': 'Walter', 'family': 'Immerzeel'}
+            {'given': 'Walter', 'family': 'Immerzeel'},
           ],
           'container-title': ['Science'],
           'issued': {
             'date-parts': [
-              [2010, 6]
-            ]
+              [2010, 6],
+            ],
           },
           'DOI': '10.1126/science.1183188',
           'abstract': '<jats:p>Water towers</jats:p>',
-        }
+        },
       });
       expect(cr['year'], 2010);
       expect(cr['authors'], 'Walter Immerzeel');
@@ -306,7 +317,7 @@ void main() {
         DocPara('决定 & 理由 <重要>', bullet: true),
         DocTable([
           ['负责人', '事项'],
-          ['我', '跑模型']
+          ['我', '跑模型'],
         ]),
       ]);
       final a = ZipDecoder().decodeBytes(bytes);

@@ -9,7 +9,13 @@ ThemeData buildTheme(Brightness b) {
   return ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
-    fontFamilyFallback: const ['Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'sans-serif'],
+    fontFamilyFallback: const [
+      'Microsoft YaHei UI',
+      'Microsoft YaHei',
+      'PingFang SC',
+      'Noto Sans CJK SC',
+      'sans-serif',
+    ],
     visualDensity: VisualDensity.standard,
     cardTheme: const CardThemeData(margin: EdgeInsets.symmetric(vertical: 4), clipBehavior: Clip.antiAlias),
     inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder(), isDense: true),
@@ -32,11 +38,11 @@ Color kindColor(Kind k, Brightness b) {
 }
 
 IconData kindIcon(Kind k) => switch (k) {
-      Kind.note => Icons.notes,
-      Kind.idea => Icons.lightbulb_outline,
-      Kind.question => Icons.help_outline,
-      Kind.decision => Icons.gavel,
-      Kind.action => Icons.task_alt,
-      Kind.answer => Icons.subdirectory_arrow_right,
-      Kind.milestone => Icons.emoji_events_outlined,
-    };
+  Kind.note => Icons.notes,
+  Kind.idea => Icons.lightbulb_outline,
+  Kind.question => Icons.help_outline,
+  Kind.decision => Icons.gavel,
+  Kind.action => Icons.task_alt,
+  Kind.answer => Icons.subdirectory_arrow_right,
+  Kind.milestone => Icons.emoji_events_outlined,
+};

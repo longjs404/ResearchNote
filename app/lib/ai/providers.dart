@@ -57,7 +57,8 @@ const llmProviders = <ProviderSpec>[
     label: '阿里云百炼（通义千问）',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     model: 'qwen-plus',
-    note: '也可以用业务空间专属地址 https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1；'
+    note:
+        '也可以用业务空间专属地址 https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1；'
         '模型可选 qwen3.7-plus、qwen3.7-max、qwen3.6-flash 等',
     extra: {'enable_thinking': false},
   ),
@@ -167,24 +168,9 @@ const llmProviders = <ProviderSpec>[
     group: '国际',
     extra: {'reasoning_effort': 'low'},
   ),
-  ProviderSpec(
-    id: 'mistral',
-    label: 'Mistral',
-    baseUrl: 'https://api.mistral.ai/v1',
-    group: '国际',
-  ),
-  ProviderSpec(
-    id: 'xai',
-    label: 'xAI Grok',
-    baseUrl: 'https://api.x.ai/v1',
-    group: '国际',
-  ),
-  ProviderSpec(
-    id: 'groq',
-    label: 'Groq',
-    baseUrl: 'https://api.groq.com/openai/v1',
-    group: '国际',
-  ),
+  ProviderSpec(id: 'mistral', label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', group: '国际'),
+  ProviderSpec(id: 'xai', label: 'xAI Grok', baseUrl: 'https://api.x.ai/v1', group: '国际'),
+  ProviderSpec(id: 'groq', label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', group: '国际'),
   ProviderSpec(
     id: 'ollama',
     label: 'Ollama（本机模型）',

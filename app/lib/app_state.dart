@@ -69,15 +69,20 @@ class AppState extends ChangeNotifier {
 
   /// 测试用：内存数据库、临时文件夹。
   static AppState forTest(String tmpDir) => _assemble(
-        AppPaths(tmpDir)..backupDir = p.join(tmpDir, 'backups'),
-        AppDatabase.memory(),
-        LocalSettings.memory(),
-        MemorySecretStore(),
-        hubSupported: false,
-      );
+    AppPaths(tmpDir)..backupDir = p.join(tmpDir, 'backups'),
+    AppDatabase.memory(),
+    LocalSettings.memory(),
+    MemorySecretStore(),
+    hubSupported: false,
+  );
 
-  static AppState _assemble(AppPaths paths, AppDatabase db, LocalSettings settings, SecretStore secrets,
-      {bool? hubSupported}) {
+  static AppState _assemble(
+    AppPaths paths,
+    AppDatabase db,
+    LocalSettings settings,
+    SecretStore secrets, {
+    bool? hubSupported,
+  }) {
     var deviceId = db.meta('device_id');
     if (deviceId == null || deviceId.isEmpty) {
       deviceId = randomDeviceId();
@@ -106,9 +111,11 @@ class AppState extends ChangeNotifier {
       deviceId: deviceId,
     );
     final exporter = Exporter(notes, blobs);
-    final backup = AutoBackup(settings,
-        defaultDir: paths.backupDir.isEmpty ? p.join(paths.dataDir, 'backups') : paths.backupDir,
-        makeZip: ({required bool audio}) => exporter.backupZip(store, includeAudio: audio));
+    final backup = AutoBackup(
+      settings,
+      defaultDir: paths.backupDir.isEmpty ? p.join(paths.dataDir, 'backups') : paths.backupDir,
+      makeZip: ({required bool audio}) => exporter.backupZip(store, includeAudio: audio),
+    );
     state = AppState._(
       paths: paths,
       db: db,

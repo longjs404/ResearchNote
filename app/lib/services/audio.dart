@@ -31,8 +31,21 @@ class AudioRecorderService {
     }
     final p = '$basePath.${aac ? 'm4a' : 'wav'}';
     final config = aac
-        ? const RecordConfig(encoder: AudioEncoder.aacLc, sampleRate: 44100, numChannels: 1, bitRate: 48000, autoGain: true, noiseSuppress: true)
-        : const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1, autoGain: true, noiseSuppress: true);
+        ? const RecordConfig(
+            encoder: AudioEncoder.aacLc,
+            sampleRate: 44100,
+            numChannels: 1,
+            bitRate: 48000,
+            autoGain: true,
+            noiseSuppress: true,
+          )
+        : const RecordConfig(
+            encoder: AudioEncoder.wav,
+            sampleRate: 16000,
+            numChannels: 1,
+            autoGain: true,
+            noiseSuppress: true,
+          );
     await _rec.start(config, path: p);
     path = p;
     recording = true;
@@ -129,6 +142,14 @@ class AudioPlayerService extends ChangeNotifier {
     if (_audio == null) return;
     await _player.stop();
     playing = false;
+    notifyListeners();
+  }
+
+  /// 停止并收起播放条。
+  Future<void> close() async {
+    await stop();
+    currentPath = null;
+    position = Duration.zero;
     notifyListeners();
   }
 

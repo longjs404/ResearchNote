@@ -112,7 +112,7 @@ jobs:
         run: |
           flutter pub get
           flutter build windows --release --build-number=${{ github.run_number }}
-      - name: 应用冒烟测试（数据库、密钥存储、加密）
+      - name: 应用冒烟测试（数据库、密钥存储、加密、Word 导出、录音编码）
         continue-on-error: true
         shell: pwsh
         run: |

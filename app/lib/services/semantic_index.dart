@@ -26,7 +26,9 @@ class SemanticIndex extends ChangeNotifier {
 
   void _ensure() {
     if (_ready) return;
-    db.exec('CREATE TABLE IF NOT EXISTS emb(eid TEXT PRIMARY KEY, model TEXT NOT NULL, hash TEXT NOT NULL, vec BLOB NOT NULL)');
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS emb(eid TEXT PRIMARY KEY, model TEXT NOT NULL, hash TEXT NOT NULL, vec BLOB NOT NULL)',
+    );
     _ready = true;
   }
 
@@ -87,7 +89,8 @@ class SemanticIndex extends ChangeNotifier {
       final all = notes.repo.entries(const EntryFilter(limit: 100000));
       final allowed = notes.aiFilter(all);
       final have = {
-        for (final r in db.select('SELECT eid, hash FROM emb WHERE model = ?', [model])) r['eid'] as String: r['hash'] as String,
+        for (final r in db.select('SELECT eid, hash FROM emb WHERE model = ?', [model]))
+          r['eid'] as String: r['hash'] as String,
       };
       final keep = {for (final e in allowed) e.id};
       final stale = have.keys.where((id) => !keep.contains(id)).toList();
@@ -109,8 +112,11 @@ class SemanticIndex extends ChangeNotifier {
         final vecs = await media.embedTexts([for (final b in batch) b.$2]);
         db.tx(() {
           for (var j = 0; j < batch.length; j++) {
-            db.exec('INSERT INTO emb(eid, model, hash, vec) VALUES(?, ?, ?, ?) ON CONFLICT(eid) DO UPDATE SET model = excluded.model, '
-                'hash = excluded.hash, vec = excluded.vec', [batch[j].$1.id, model, batch[j].$3, _pack(vecs[j])]);
+            db.exec(
+              'INSERT INTO emb(eid, model, hash, vec) VALUES(?, ?, ?, ?) ON CONFLICT(eid) DO UPDATE SET model = excluded.model, '
+              'hash = excluded.hash, vec = excluded.vec',
+              [batch[j].$1.id, model, batch[j].$3, _pack(vecs[j])],
+            );
           }
         });
         done += batch.length;

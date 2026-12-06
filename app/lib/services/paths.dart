@@ -21,7 +21,8 @@ class AppPaths {
   /// 自动备份的默认位置：电脑上是“文档\ResearchNote备份”（免安装版放在 data 旁边），手机上在应用自己的文件夹里。
   String backupDir = '';
 
-  bool get portable => Platform.isWindows && File(p.join(p.dirname(Platform.resolvedExecutable), 'portable.txt')).existsSync();
+  bool get portable =>
+      Platform.isWindows && File(p.join(p.dirname(Platform.resolvedExecutable), 'portable.txt')).existsSync();
 
   static Future<AppPaths> resolve() async {
     String dir;

@@ -154,14 +154,14 @@ int? cnNumber(String s) {
 }
 
 int _weekdayOf(String c) => switch (c) {
-      '一' || '1' => 1,
-      '二' || '2' => 2,
-      '三' || '3' => 3,
-      '四' || '4' => 4,
-      '五' || '5' => 5,
-      '六' || '6' => 6,
-      _ => 7, // 日、天、7
-    };
+  '一' || '1' => 1,
+  '二' || '2' => 2,
+  '三' || '3' => 3,
+  '四' || '4' => 4,
+  '五' || '5' => 5,
+  '六' || '6' => 6,
+  _ => 7, // 日、天、7
+};
 
 DateTime _lastDayOfMonth(int y, int m) => DateTime(y, m + 1, 0);
 
@@ -190,14 +190,18 @@ DateTime _lastDayOfMonth(int y, int m) => DateTime(y, m + 1, 0);
   for (final m in RegExp(r'(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*[日号]?').allMatches(text)) {
     add(m, ymd(int.parse(m.group(1)!), int.parse(m.group(2)!), int.parse(m.group(3)!)));
   }
-  for (final m in RegExp(r'(?<![\d年])(\d{1,2}|[一二三四五六七八九十]{1,3})\s*月\s*(\d{1,2}|[一二三四五六七八九十]{1,3})\s*[日号]').allMatches(text)) {
+  for (final m in RegExp(
+    r'(?<![\d年])(\d{1,2}|[一二三四五六七八九十]{1,3})\s*月\s*(\d{1,2}|[一二三四五六七八九十]{1,3})\s*[日号]',
+  ).allMatches(text)) {
     final mo = cnNumber(m.group(1)!), d = cnNumber(m.group(2)!);
     if (mo != null && d != null) add(m, md(mo, d));
   }
   for (final m in RegExp(r'(?<![\d/])(\d{1,2})/(\d{1,2})(?=\s*(?:前|之前|以前|截止|交|完成))').allMatches(text)) {
     add(m, md(int.parse(m.group(1)!), int.parse(m.group(2)!)));
   }
-  for (final m in RegExp(r'(本月|这个月|下个?月)?(?<![\d月/])(\d{1,2})\s*[日号](?=\s*(?:前|之前|以前|截止|$|[，,。；;\s]))').allMatches(text)) {
+  for (final m in RegExp(
+    r'(本月|这个月|下个?月)?(?<![\d月/])(\d{1,2})\s*[日号](?=\s*(?:前|之前|以前|截止|$|[，,。；;\s]))',
+  ).allMatches(text)) {
     final d = int.parse(m.group(2)!);
     final pre = m.group(1) ?? '';
     DateTime? r;
@@ -240,12 +244,13 @@ DateTime _lastDayOfMonth(int y, int m) => DateTime(y, m + 1, 0);
     if (n == null) continue;
     final unit = m.group(2)!;
     add(
-        m,
-        unit == '天'
-            ? today.add(Duration(days: n))
-            : unit.endsWith('月')
-                ? ymd(today.year, today.month + n, today.day) ?? _lastDayOfMonth(today.year, today.month + n)
-                : today.add(Duration(days: 7 * n)));
+      m,
+      unit == '天'
+          ? today.add(Duration(days: n))
+          : unit.endsWith('月')
+          ? ymd(today.year, today.month + n, today.day) ?? _lastDayOfMonth(today.year, today.month + n)
+          : today.add(Duration(days: 7 * n)),
+    );
   }
   for (final m in RegExp(r'(下个?月|本月|这个月)?\s*月\s*(底|末|中)|(下个?月|本月|这个月)(底|末|中)').allMatches(text)) {
     final pre = m.group(1) ?? m.group(3) ?? '';
@@ -321,7 +326,13 @@ double textSimilarity(String a, String b) {
 }
 
 /// 和 [text] 很像的几条（相似度从高到低）。
-List<(Entry, double)> similarEntries(String text, Iterable<Entry> pool, {double threshold = 0.38, int limit = 3, String? exclude}) {
+List<(Entry, double)> similarEntries(
+  String text,
+  Iterable<Entry> pool, {
+  double threshold = 0.38,
+  int limit = 3,
+  String? exclude,
+}) {
   final out = <(Entry, double)>[];
   if (text.trim().length < 4) return out;
   for (final e in pool) {

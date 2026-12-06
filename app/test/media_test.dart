@@ -56,8 +56,12 @@ void main() {
       expect((content.first as Map)['image_url']['url'], startsWith('data:image/jpeg;base64,'));
       return _json({
         'choices': [
-          {'message': {'content': '{"title":"白板","text":"雨量站日界","items":[{"kind":"action","body":"确认日界","owner":"我","due":"2026-12-11"}]}'}}
-        ]
+          {
+            'message': {
+              'content': '{"title":"白板","text":"雨量站日界","items":[{"kind":"action","body":"确认日界","owner":"我","due":"2026-12-11"}]}',
+            },
+          },
+        ],
       });
     });
     final out = await app.media.describe([(utf8.encode('jpg'), 'image/jpeg')], visionPrompt());
@@ -82,7 +86,7 @@ void main() {
         'segments': [
           {'start': 0.0, 'end': 1.5, 'text': '你好'},
           {'start': 1.5, 'end': 3.0, 'text': '世界'},
-        ]
+        ],
       });
     });
     final lines = await app.media.transcribe(f, long: true);
@@ -94,9 +98,9 @@ void main() {
           'sentences': [
             {'begin_time': 100, 'end_time': 2000, 'text': '我们先看数据', 'speaker_id': 0},
             {'begin_time': 2100, 'end_time': 4000, 'text': '好的', 'speaker_id': 1},
-          ]
-        }
-      ]
+          ],
+        },
+      ],
     });
     expect(para.map((l) => l.speaker), ['说话人1', '说话人2']);
     // 说话人1 这种标签不会被当成人名
@@ -116,8 +120,8 @@ void main() {
       expect(input.length, lessThanOrEqualTo(10));
       return _json({
         'data': [
-          for (var i = 0; i < input.length; i++) {'index': i, 'embedding': _fakeVec(input[i])}
-        ]
+          for (var i = 0; i < input.length; i++) {'index': i, 'embedding': _fakeVec(input[i])},
+        ],
       });
     });
     final a = app.notes.addEntry(kind: Kind.question, body: '雨量站日累计采用哪个时区');

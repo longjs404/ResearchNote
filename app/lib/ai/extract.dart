@@ -4,7 +4,14 @@ import '../core/util.dart';
 
 /// 大模型从文字、录音转写或照片里整理出的一条记录（确认后才写入）。
 class ExtractedItem {
-  ExtractedItem({required this.kind, required this.body, this.speaker = '', this.owner = '', this.due = '', this.rationale = ''});
+  ExtractedItem({
+    required this.kind,
+    required this.body,
+    this.speaker = '',
+    this.owner = '',
+    this.due = '',
+    this.rationale = '',
+  });
 
   Kind kind;
   String body;
@@ -50,8 +57,15 @@ String? personIdByName(Notes notes, String name) {
 }
 
 /// 写入勾选的条目，返回新记录的 ID。[createPersons] 为 true 时，找不到的人名新建人物。
-List<String> insertExtracted(Notes notes, List<ExtractedItem> items,
-    {String meeting = '', String origin = '', bool createPersons = false, Set<String> persons = const {}, Set<String> projects = const {}}) {
+List<String> insertExtracted(
+  Notes notes,
+  List<ExtractedItem> items, {
+  String meeting = '',
+  String origin = '',
+  bool createPersons = false,
+  Set<String> persons = const {},
+  Set<String> projects = const {},
+}) {
   final out = <String>[];
   String who(String name) {
     if (name.isEmpty || RegExp(r'^说话人\d+$').hasMatch(name)) return '';
@@ -65,18 +79,20 @@ List<String> insertExtracted(Notes notes, List<ExtractedItem> items,
       if (!it.selected || it.body.trim().isEmpty) continue;
       final speaker = it.kind == Kind.idea ? '' : who(it.speaker);
       final owner = it.kind == Kind.action ? who(it.owner) : '';
-      out.add(notes.addEntry(
-        kind: it.kind,
-        body: it.kind == Kind.note && speaker.isEmpty && it.speaker.isNotEmpty ? '${it.speaker}：${it.body}' : it.body,
-        meeting: meeting,
-        speaker: speaker,
-        owner: owner,
-        due: it.kind == Kind.action || it.kind == Kind.milestone ? it.due : '',
-        rationale: it.kind == Kind.decision ? it.rationale : '',
-        persons: persons,
-        projects: projects,
-        origin: origin,
-      ));
+      out.add(
+        notes.addEntry(
+          kind: it.kind,
+          body: it.kind == Kind.note && speaker.isEmpty && it.speaker.isNotEmpty ? '${it.speaker}：${it.body}' : it.body,
+          meeting: meeting,
+          speaker: speaker,
+          owner: owner,
+          due: it.kind == Kind.action || it.kind == Kind.milestone ? it.due : '',
+          rationale: it.kind == Kind.decision ? it.rationale : '',
+          persons: persons,
+          projects: projects,
+          origin: origin,
+        ),
+      );
     }
   });
   return out;

@@ -59,12 +59,14 @@ String meetingBrief(Notes notes, Meeting m) {
       .openActions()
       .where((e) => persons.contains(e.owner) || repo.entryPersons(e.id).any(persons.contains))
       .length;
-  final agenda = repo.agenda(m.id).map(repo.entry).whereType<Entry>().take(2).map((e) => firstLine(e.body, max: 24)).join('；');
-  return [
-    if (q > 0) '待问 $q 条',
-    if (a > 0) '相关未完成行动 $a 项',
-    if (agenda.isNotEmpty) '议程：$agenda',
-  ].join(' · ');
+  final agenda = repo
+      .agenda(m.id)
+      .map(repo.entry)
+      .whereType<Entry>()
+      .take(2)
+      .map((e) => firstLine(e.body, max: 24))
+      .join('；');
+  return [if (q > 0) '待问 $q 条', if (a > 0) '相关未完成行动 $a 项', if (agenda.isNotEmpty) '议程：$agenda'].join(' · ');
 }
 
 /// 未来 [days] 天要弹的提醒：截止当天和前一天、会议开始前、每日简报。按时间排序，最多 [max] 条。
@@ -87,18 +89,22 @@ List<PlannedReminder> planReminders(Notes notes, ReminderSettings s, DateTime no
       if (b.isAfter(now)) out.add(PlannedReminder('pre:${e.id}:${e.due}', b, '明天$label', what, 'entry:${e.id}'));
     }
   }
-  final meetings = [
-    ...repo.plannedMeetings(),
-    ...repo.meetings(from: today, to: end, limit: 200).where((m) => m.live),
-  ];
+  final meetings = [...repo.plannedMeetings(), ...repo.meetings(from: today, to: end, limit: 200).where((m) => m.live)];
   final seen = <String>{};
   for (final m in meetings) {
     if (!seen.add(m.id) || s.meetingMinutes <= 0) continue;
     final at = m.startTime.subtract(Duration(minutes: s.meetingMinutes));
     if (!at.isAfter(now) || at.isAfter(end)) continue;
     final brief = meetingBrief(notes, m);
-    out.add(PlannedReminder('meet:${m.id}:${m.start}', at, '${s.meetingMinutes} 分钟后：${m.displayTitle}',
-        brief.isEmpty ? '点开看会前简报' : brief, 'meeting:${m.id}'));
+    out.add(
+      PlannedReminder(
+        'meet:${m.id}:${m.start}',
+        at,
+        '${s.meetingMinutes} 分钟后：${m.displayTitle}',
+        brief.isEmpty ? '点开看会前简报' : brief,
+        'meeting:${m.id}',
+      ),
+    );
   }
   if (s.digest) {
     final (gh, gm) = parseHm(s.digestTime, (8, 30));
@@ -110,11 +116,7 @@ List<PlannedReminder> planReminders(Notes notes, ReminderSettings s, DateTime no
       final overdue = i == 0 ? repo.overdue(now: d).length : 0;
       final ms = meetings.where((m) => sameDay(m.startTime, d)).length;
       if (due == 0 && overdue == 0 && ms == 0) continue;
-      final body = [
-        if (ms > 0) '$ms 场会',
-        if (due > 0) '$due 项到期',
-        if (overdue > 0) '$overdue 项已逾期',
-      ].join(' · ');
+      final body = [if (ms > 0) '$ms 场会', if (due > 0) '$due 项到期', if (overdue > 0) '$overdue 项已逾期'].join(' · ');
       out.add(PlannedReminder('digest:${fmtDate(d)}', at, '今日安排', body, 'today'));
     }
   }
@@ -183,8 +185,13 @@ class ReminderService {
   }
 
   static const _details = NotificationDetails(
-    android: AndroidNotificationDetails('rn_reminders', '截止与会议提醒',
-        channelDescription: '行动到期、会议开始前、每日安排', importance: Importance.high, priority: Priority.high),
+    android: AndroidNotificationDetails(
+      'rn_reminders',
+      '截止与会议提醒',
+      channelDescription: '行动到期、会议开始前、每日安排',
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
     windows: WindowsNotificationDetails(),
   );
 

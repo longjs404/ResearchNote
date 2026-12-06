@@ -58,19 +58,19 @@ List<HistoryItem> entityHistory(Notes notes, String etype, String id) {
   final repo = notes.repo;
   final names = <String, String>{};
   String nameOf(String id) => names.putIfAbsent(id, () {
-        if (id.isEmpty) return '（无）';
-        final p = repo.person(id);
-        if (p != null) return p.name;
-        final pr = repo.project(id);
-        if (pr != null) return repo.projectPath(id);
-        final m = repo.meeting(id);
-        if (m != null) return m.displayTitle;
-        final pa = repo.paper(id);
-        if (pa != null) return pa.short;
-        final e = repo.entry(id);
-        if (e != null) return firstLine(e.body, max: 30);
-        return id;
-      });
+    if (id.isEmpty) return '（无）';
+    final p = repo.person(id);
+    if (p != null) return p.name;
+    final pr = repo.project(id);
+    if (pr != null) return repo.projectPath(id);
+    final m = repo.meeting(id);
+    if (m != null) return m.displayTitle;
+    final pa = repo.paper(id);
+    if (pa != null) return pa.short;
+    final e = repo.entry(id);
+    if (e != null) return firstLine(e.body, max: 30);
+    return id;
+  });
   final kindNow = etype == ET.entry ? repo.entry(id)?.kind : null;
 
   String fmt(String field, Object? v) {
@@ -111,12 +111,14 @@ List<HistoryItem> entityHistory(Notes notes, String etype, String id) {
     final parts = op.eid.split('|');
     if (parts.length != 3 || parts[0] != id) continue;
     final active = op.fields.containsKey('active') ? asBool(op.fields['active']) : true;
-    out.add(HistoryItem(
-      time: _hlcTime(op.hlc),
-      device: op.device,
-      changes: [('${active ? '关联' : '取消关联'}${_relLabels[parts[1]] ?? parts[1]}', nameOf(parts[2]))],
-      op: op,
-    ));
+    out.add(
+      HistoryItem(
+        time: _hlcTime(op.hlc),
+        device: op.device,
+        changes: [('${active ? '关联' : '取消关联'}${_relLabels[parts[1]] ?? parts[1]}', nameOf(parts[2]))],
+        op: op,
+      ),
+    );
   }
   out.sort((a, b) => b.op.hlc.compareTo(a.op.hlc));
   return out;

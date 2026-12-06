@@ -17,13 +17,16 @@ Map<String, String> widgetData(Notes notes, {DateTime? now}) {
   final inbox = repo.inboxCount();
   final q = repo.entries(const EntryFilter(kinds: {Kind.question}, statuses: {'open'})).length;
   final live = repo.liveMeetings().firstOrNull;
-  final planned = repo.plannedMeetings().where((m) => m.startTime.year == t.year && m.startTime.month == t.month && m.startTime.day == t.day).firstOrNull;
+  final planned = repo
+      .plannedMeetings()
+      .where((m) => m.startTime.year == t.year && m.startTime.month == t.month && m.startTime.day == t.day)
+      .firstOrNull;
   return {
     'rn_line1': live != null
         ? '进行中：${live.displayTitle}'
         : planned != null
-            ? '今天 ${planned.startTime.hour.toString().padLeft(2, '0')}:${planned.startTime.minute.toString().padLeft(2, '0')} ${planned.displayTitle}'
-            : (overdue > 0 ? '有 $overdue 项已逾期' : '今天到期 $due 项'),
+        ? '今天 ${planned.startTime.hour.toString().padLeft(2, '0')}:${planned.startTime.minute.toString().padLeft(2, '0')} ${planned.displayTitle}'
+        : (overdue > 0 ? '有 $overdue 项已逾期' : '今天到期 $due 项'),
     'rn_line2': '到期 $due · 逾期 $overdue · 待问 $q · 收件箱 $inbox',
   };
 }

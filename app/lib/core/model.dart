@@ -134,15 +134,8 @@ const specs = <String, EntitySpec>{
     'sort': FT.real,
     'deleted': FT.bool,
   }),
-  ET.setting: EntitySpec(ET.setting, 'settings_synced', {
-    'value': FT.json,
-  }),
-  ET.view: EntitySpec(ET.view, 'views', {
-    'name': FT.text,
-    'query': FT.json,
-    'sort': FT.real,
-    'deleted': FT.bool,
-  }),
+  ET.setting: EntitySpec(ET.setting, 'settings_synced', {'value': FT.json}),
+  ET.view: EntitySpec(ET.view, 'views', {'name': FT.text, 'query': FT.json, 'sort': FT.real, 'deleted': FT.bool}),
   ET.paper: EntitySpec(ET.paper, 'papers', {
     'title': FT.text,
     'authors': FT.text,
@@ -233,21 +226,14 @@ const statusDefs = <Kind, List<StatusDef>>{
     StatusDef('done', '已完成'),
     StatusDef('cancelled', '已取消'),
   ],
-  Kind.decision: [
-    StatusDef('active', '有效'),
-    StatusDef('revised', '已调整'),
-  ],
+  Kind.decision: [StatusDef('active', '有效'), StatusDef('revised', '已调整')],
   Kind.idea: [
     StatusDef('new', '新想法', open: true),
     StatusDef('developing', '推进中', open: true),
     StatusDef('adopted', '已采纳'),
     StatusDef('parked', '搁置'),
   ],
-  Kind.milestone: [
-    StatusDef('planned', '计划中', open: true),
-    StatusDef('achieved', '已达成'),
-    StatusDef('dropped', '已放弃'),
-  ],
+  Kind.milestone: [StatusDef('planned', '计划中', open: true), StatusDef('achieved', '已达成'), StatusDef('dropped', '已放弃')],
 };
 
 String defaultStatus(Kind k) => statusDefs[k]?.first.key ?? '';
@@ -258,15 +244,28 @@ String statusLabel(Kind k, String s) =>
 bool isOpenStatus(Kind k, String s) =>
     statusDefs[k]?.firstWhere((d) => d.key == s, orElse: () => StatusDef(s, s)).open ?? false;
 
-List<String> openStatuses(Kind k) => [for (final d in statusDefs[k] ?? const <StatusDef>[]) if (d.open) d.key];
+List<String> openStatuses(Kind k) => [
+  for (final d in statusDefs[k] ?? const <StatusDef>[])
+    if (d.open) d.key,
+];
 
 const projectKinds = {'area': '研究方向', 'project': '项目', 'sub': '子课题'};
 const projectStatuses = {'active': '进行中', 'paused': '暂停', 'done': '已结题'};
 
 /// 列表展示用的颜色（人物头像、项目标签）。
 const palette = [
-  0xFF1F5FC8, 0xFF0F9D8A, 0xFFD9822B, 0xFF8E44AD, 0xFFC0392B, 0xFF2E7D32,
-  0xFF00838F, 0xFF6D4C41, 0xFFAD1457, 0xFF455A64, 0xFF5E35B1, 0xFF9E9D24,
+  0xFF1F5FC8,
+  0xFF0F9D8A,
+  0xFFD9822B,
+  0xFF8E44AD,
+  0xFFC0392B,
+  0xFF2E7D32,
+  0xFF00838F,
+  0xFF6D4C41,
+  0xFFAD1457,
+  0xFF455A64,
+  0xFF5E35B1,
+  0xFF9E9D24,
 ];
 
 int colorFor(String id) => palette[id.codeUnits.fold<int>(0, (a, b) => (a * 31 + b) & 0x7fffffff) % palette.length];
@@ -500,13 +499,19 @@ class Paper extends EntityRow {
   bool get archived => asBool(raw['archived']);
   int get created => asInt(raw['created']);
 
-  /// 第一作者姓氏 + 年份，例如 “Immerzeel 2020”。
+  List<String> get authorList =>
+      authors.split(RegExp(r'\s*;\s*|\s+and\s+')).map((a) => a.trim()).where((a) => a.isNotEmpty).toList();
+
+  /// 第一作者姓氏 + 年份，例如 “Immerzeel 2020”“Long 等 2024”。
   String get short {
-    final first = splitList(authors.replaceAll(';', ',')).firstOrNull ?? '';
-    final family = first.contains(' ') && !RegExp(r'[一-鿿]').hasMatch(first) ? first.split(' ').last : first;
+    final list = authorList;
+    final first = list.firstOrNull ?? '';
+    final family = first.contains(',')
+        ? first.split(',').first.trim()
+        : (RegExp(r'[一-鿿]').hasMatch(first) || !first.contains(' ') ? first : first.split(' ').last);
     final y = year > 0 ? ' $year' : '';
     if (family.isEmpty) return title.isEmpty ? (doi.isEmpty ? '未命名文献' : doi) : firstLine(title, max: 30);
-    return '$family${splitList(authors.replaceAll(';', ',')).length > 1 ? ' 等' : ''}$y';
+    return '$family${list.length > 1 ? ' 等' : ''}$y';
   }
 
   String get display => title.isEmpty ? short : '$short · ${firstLine(title, max: 60)}';
@@ -545,7 +550,10 @@ class Recording extends EntityRow {
   List<TranscriptLine> get transcript {
     final v = raw['transcript'];
     final list = v is String && v.isNotEmpty ? asList(_tryJson(v)) : const [];
-    return [for (final e in list) if (e is Map) TranscriptLine.fromJson(asMap(e))];
+    return [
+      for (final e in list)
+        if (e is Map) TranscriptLine.fromJson(asMap(e)),
+    ];
   }
 
   String get transcriptText => transcript.map((l) => l.speaker.isEmpty ? l.text : '${l.speaker}：${l.text}').join('\n');

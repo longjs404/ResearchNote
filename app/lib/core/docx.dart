@@ -59,19 +59,22 @@ String _runs(String text, {bool bold = false, bool small = false, String color =
 }
 
 String _block(DocBlock blk) => switch (blk) {
-      DocHeading(:final text, :final level) =>
-        '<w:p><w:pPr><w:pStyle w:val="${level == 0 ? 'Title' : 'Heading$level'}"/></w:pPr>${_runs(text)}</w:p>',
-      DocPara(:final text, :final bold, :final bullet, :final small, :final color) => bullet
-          ? '<w:p><w:pPr><w:ind w:left="420" w:hanging="300"/></w:pPr>${_runs('•  $text', bold: bold, small: small, color: color)}</w:p>'
-          : '<w:p>${_runs(text, bold: bold, small: small, color: color)}</w:p>',
-      DocTable(:final rows, :final header) => _table(rows, header),
-    };
+  DocHeading(:final text, :final level) =>
+    '<w:p><w:pPr><w:pStyle w:val="${level == 0 ? 'Title' : 'Heading$level'}"/></w:pPr>${_runs(text)}</w:p>',
+  DocPara(:final text, :final bold, :final bullet, :final small, :final color) =>
+    bullet
+        ? '<w:p><w:pPr><w:ind w:left="420" w:hanging="300"/></w:pPr>${_runs('•  $text', bold: bold, small: small, color: color)}</w:p>'
+        : '<w:p>${_runs(text, bold: bold, small: small, color: color)}</w:p>',
+  DocTable(:final rows, :final header) => _table(rows, header),
+};
 
 String _table(List<List<String>> rows, bool header) {
   if (rows.isEmpty) return '';
   final cols = rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
   final w = (9000 / cols).floor();
-  final b = StringBuffer('<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="5000" w:type="pct"/></w:tblPr><w:tblGrid>');
+  final b = StringBuffer(
+    '<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="5000" w:type="pct"/></w:tblPr><w:tblGrid>',
+  );
   for (var i = 0; i < cols; i++) {
     b.write('<w:gridCol w:w="$w"/>');
   }
@@ -81,8 +84,10 @@ String _table(List<List<String>> rows, bool header) {
     b.write('<w:tr>${first ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}');
     for (var c = 0; c < cols; c++) {
       final text = c < rows[r].length ? rows[r][c] : '';
-      b.write('<w:tc><w:tcPr><w:tcW w:w="$w" w:type="dxa"/>${first ? '<w:shd w:val="clear" w:color="auto" w:fill="E8EEF7"/>' : ''}</w:tcPr>'
-          '<w:p>${_runs(text, bold: first, small: true)}</w:p></w:tc>');
+      b.write(
+        '<w:tc><w:tcPr><w:tcW w:w="$w" w:type="dxa"/>${first ? '<w:shd w:val="clear" w:color="auto" w:fill="E8EEF7"/>' : ''}</w:tcPr>'
+        '<w:p>${_runs(text, bold: first, small: true)}</w:p></w:tc>',
+      );
     }
     b.write('</w:tr>');
   }
@@ -90,7 +95,8 @@ String _table(List<List<String>> rows, bool header) {
   return b.toString();
 }
 
-const _contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+const _contentTypes =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
     '<Default Extension="xml" ContentType="application/xml"/>'
@@ -99,23 +105,35 @@ const _contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
     '</Types>';
 
-const _rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+const _rels =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
     '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
     '</Relationships>';
 
-const _docRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+const _docRels =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
     '</Relationships>';
 
-String _style(String id, String name, {required int size, bool bold = false, String color = '', int before = 0, int after = 120, String basedOn = 'Normal'}) =>
+String _style(
+  String id,
+  String name, {
+  required int size,
+  bool bold = false,
+  String color = '',
+  int before = 0,
+  int after = 120,
+  String basedOn = 'Normal',
+}) =>
     '<w:style w:type="paragraph" w:styleId="$id"><w:name w:val="$name"/><w:basedOn w:val="$basedOn"/><w:next w:val="Normal"/><w:qFormat/>'
     '<w:pPr><w:keepNext/><w:spacing w:before="$before" w:after="$after"/>${id.startsWith('Heading') ? '<w:outlineLvl w:val="${int.parse(id.substring(7)) - 1}"/>' : ''}</w:pPr>'
     '<w:rPr>${bold ? '<w:b/><w:bCs/>' : ''}${color.isEmpty ? '' : '<w:color w:val="$color"/>'}<w:sz w:val="$size"/><w:szCs w:val="$size"/></w:rPr></w:style>';
 
-final _styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+final _styles =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
     '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="等线" w:cs="Calibri"/>'
     '<w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr></w:rPrDefault>'
@@ -131,7 +149,8 @@ final _styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '</w:tblBorders><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>'
     '</w:styles>';
 
-String _core(String title, DateTime now) => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+String _core(String title, DateTime now) =>
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
     'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '
     'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
@@ -141,7 +160,8 @@ String _core(String title, DateTime now) => '<?xml version="1.0" encoding="UTF-8
 
 Uint8List buildDocx(List<DocBlock> blocks, {String title = 'ResearchNote', DateTime? now}) {
   final body = blocks.map(_block).join();
-  final doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+  final doc =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$body'
       '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1300" w:bottom="1440" w:left="1300" '
       'w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>';
