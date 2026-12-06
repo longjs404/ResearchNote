@@ -16,7 +16,7 @@ class AppDatabase {
   final bool inMemory;
 
   /// 投影的版本：改了投影规则就加一，启动时自动从 ops 重建。
-  static const projectionVersion = 1;
+  static const projectionVersion = 2;
 
   static const _base = '''
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);

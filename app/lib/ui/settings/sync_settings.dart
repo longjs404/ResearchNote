@@ -94,6 +94,7 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
     await app.sync.applyConnection(info);
     var llm = 0;
     if (info.extra['llm'] is Map) llm = await app.llm.importFromConnection(asMap(info.extra['llm']));
+    if (info.extra['media'] is Map) app.media.importFromConnection(asMap(info.extra['media']));
     _loaded = false;
     if (!mounted) return;
     setState(_load);
@@ -114,7 +115,9 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
       builder: (c) => StatefulBuilder(builder: (c, setS) {
         return FutureBuilder<String>(
           future: () async {
-            final extra = withLlm ? {'llm': await app.llm.exportForConnection()} : <String, dynamic>{};
+            final extra = withLlm
+                ? {'llm': await app.llm.exportForConnection(), 'media': app.media.exportForConnection()}
+                : <String, dynamic>{};
             final hub = app.hub;
             if (hub != null && hub.running) return hub.connectionCode(includePassphrase: withPass, extra: extra);
             return ConnectionCode.encode(app.sync.connectionInfo(includePassphrase: withPass, extra: extra));

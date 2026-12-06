@@ -6,14 +6,23 @@ import 'package:path/path.dart' as p;
 import 'package:rn_sync/rn_sync.dart';
 
 import 'ai/llm.dart';
+import 'ai/media.dart';
 import 'core/db.dart';
 import 'core/export.dart';
 import 'core/model.dart';
 import 'core/notes.dart';
 import 'core/repo.dart';
 import 'core/store.dart';
+import 'services/app_lock.dart';
+import 'services/audio.dart';
+import 'services/backup.dart';
+import 'services/home_widget_sync.dart';
 import 'services/hub_controller.dart';
+import 'services/native.dart';
 import 'services/paths.dart';
+import 'services/recorder.dart';
+import 'services/reminders.dart';
+import 'services/semantic_index.dart';
 import 'services/settings.dart';
 import 'services/sync_controller.dart';
 import 'sync/blobs.dart';
@@ -33,10 +42,21 @@ class AppState extends ChangeNotifier {
     required this.sync,
     required this.llm,
     required this.hub,
+    required this.media,
+    required this.semantic,
+    required this.native,
+    required this.recorder,
+    required this.player,
+    required this.reminders,
+    required this.backup,
+    required this.lock,
   }) {
     _sub = store.changes.listen(_onChange);
     sync.addListener(_onSync);
     hub?.addListener(notifyListeners);
+    recorder.addListener(notifyListeners);
+    semantic.addListener(notifyListeners);
+    lock.addListener(notifyListeners);
   }
 
   static Future<AppState> create() async {
@@ -49,7 +69,7 @@ class AppState extends ChangeNotifier {
 
   /// 测试用：内存数据库、临时文件夹。
   static AppState forTest(String tmpDir) => _assemble(
-        AppPaths(tmpDir),
+        AppPaths(tmpDir)..backupDir = p.join(tmpDir, 'backups'),
         AppDatabase.memory(),
         LocalSettings.memory(),
         MemorySecretStore(),
@@ -72,7 +92,24 @@ class AppState extends ChangeNotifier {
     final hub = (hubSupported ?? Platform.isWindows)
         ? HubController(paths: paths, settings: settings, secrets: secrets, sync: sync)
         : null;
-    return AppState._(
+    final media = MediaService(settings, llm);
+    final native = NativeBridge();
+    late final AppState state;
+    Directory(paths.tempDir).createSync(recursive: true);
+    final recorder = RecordingController(
+      notes: notes,
+      media: media,
+      native: native,
+      tempDir: paths.tempDir,
+      attach: (owner, bytes, name) => state.attachBytes(owner, bytes, name),
+      fileOf: (a) => state.attachmentFile(a),
+      deviceId: deviceId,
+    );
+    final exporter = Exporter(notes, blobs);
+    final backup = AutoBackup(settings,
+        defaultDir: paths.backupDir.isEmpty ? p.join(paths.dataDir, 'backups') : paths.backupDir,
+        makeZip: ({required bool audio}) => exporter.backupZip(store, includeAudio: audio));
+    state = AppState._(
       paths: paths,
       db: db,
       store: store,
@@ -84,7 +121,16 @@ class AppState extends ChangeNotifier {
       sync: sync,
       llm: llm,
       hub: hub,
+      media: media,
+      semantic: SemanticIndex(db, notes, media),
+      native: native,
+      recorder: recorder,
+      player: AudioPlayerService(),
+      reminders: ReminderService(settings),
+      backup: backup,
+      lock: AppLock(settings),
     );
+    return state;
   }
 
   final AppPaths paths;
@@ -98,6 +144,14 @@ class AppState extends ChangeNotifier {
   final SyncController sync;
   final LlmService llm;
   final HubController? hub;
+  final MediaService media;
+  final SemanticIndex semantic;
+  final NativeBridge native;
+  final RecordingController recorder;
+  final AudioPlayerService player;
+  final ReminderService reminders;
+  final AutoBackup backup;
+  final AppLock lock;
 
   late final StreamSubscription<StoreChange> _sub;
 
@@ -119,6 +173,29 @@ class AppState extends ChangeNotifier {
   void _onChange(StoreChange c) {
     if (!c.remote) sync.schedule();
     _bump();
+    _scheduleDerived();
+  }
+
+  Timer? _derivedTimer;
+  Timer? _semanticTimer;
+  bool _background = false;
+
+  /// 数据变了：过几秒重排提醒、刷新桌面小组件；过一会儿补算语义索引。
+  void _scheduleDerived() {
+    if (!_background) return;
+    _derivedTimer?.cancel();
+    _derivedTimer = Timer(const Duration(seconds: 4), () {
+      unawaited(reminders.reschedule(notes).catchError((_) {}));
+      unawaited(updateHomeWidget(notes));
+    });
+    _semanticTimer?.cancel();
+    _semanticTimer = Timer(const Duration(seconds: 90), () => unawaited(_updateSemantic()));
+  }
+
+  Future<void> _updateSemantic() async {
+    try {
+      await semantic.update();
+    } catch (_) {}
   }
 
   void _onSync() => _bump();
@@ -136,11 +213,27 @@ class AppState extends ChangeNotifier {
 
   /// 启动后台任务：读同步配置、定时同步、需要时启动本机 Hub。
   Future<void> startBackground() async {
+    _background = true;
     await sync.load();
     sync.start();
     unawaited(sync.syncNow());
     final h = hub;
     if (h != null && h.enabled) await h.start();
+    unawaited(native.setSecure(lock.enabled && lock.secure));
+    unawaited(reminders.reschedule(notes).catchError((_) {}));
+    unawaited(updateHomeWidget(notes));
+    unawaited(backup.runIfDue());
+    unawaited(recorder.transcribePending().catchError((_) {}));
+    _semanticTimer = Timer(const Duration(seconds: 20), () => unawaited(_updateSemantic()));
+  }
+
+  /// 回到前台：同步、补转写、需要时备份。
+  void onResume() {
+    unawaited(sync.syncNow());
+    lock.onForeground();
+    if (!_background) return;
+    unawaited(backup.runIfDue());
+    unawaited(recorder.transcribePending().catchError((_) {}));
   }
 
   // ───────────────────────── 附件 ─────────────────────────
@@ -188,6 +281,12 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _derivedTimer?.cancel();
+    _semanticTimer?.cancel();
+    recorder.dispose();
+    player.dispose();
+    reminders.dispose();
+    native.dispose();
     _sub.cancel();
     sync.dispose();
     hub?.dispose();

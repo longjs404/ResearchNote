@@ -8,6 +8,7 @@ const _system = '你是一位科研助理，帮助一位做水文气象研究的
 
 /// 把记录整理成给大模型看的文字（带编号、类型、说话人、状态）。
 String formatEntries(Notes notes, List<Entry> entries, {bool includeIdeas = true, bool withIds = false}) {
+  entries = notes.aiFilter(entries); // 设了“不发给 AI”的记录、人物、项目、会议一律不发
   final persons = {for (final p in notes.repo.persons()) p.id: p.name};
   final projects = {for (final p in notes.repo.projects()) p.id: p.name};
   final b = StringBuffer();
@@ -164,3 +165,94 @@ List<String> keywordsOf(String q) {
   const stop = {'什么', '怎么', '哪个', '是否', '这个', '那个', '我们', '他们', '上次', '之前', '一下', '还有', '没有'};
   return words.where((w) => !stop.contains(w)).toList();
 }
+
+
+String _today(DateTime now) => '${fmtDate(now)}（周${weekdays[now.weekday - 1]}）';
+
+const _itemSchema = '{"items":[{"kind":"note|idea|question|decision|action|milestone","body":"内容（保持原意，简洁）",'
+    '"speaker":"谁说的（人名，没有就空）","owner":"负责人（行动才填）","due":"截止日 yyyy-MM-dd（没有就空）","rationale":"理由（决定才填）"}]}';
+
+/// 从一段文字（聊天记录、邮件、会议软件的纪要、录音转写）里提取记录。返回 JSON。
+List<ChatMsg> extractPrompt(Notes notes, String text, {String source = '文字', DateTime? now}) {
+  final persons = notes.repo.persons(includeArchived: false).map((p) => p.name).join('、');
+  final t = now ?? DateTime.now();
+  return [
+    const ChatMsg.system(_system),
+    ChatMsg.user('今天是 ${_today(t)}。已有人物：${persons.isEmpty ? '无' : persons}\n\n'
+        '下面是一段$source：\n"""\n${text.length > 24000 ? text.substring(0, 24000) : text}\n"""\n\n'
+        '请从中整理出值得记下的条目，按出现顺序：决定（decision，附理由）、行动（action，谁做、何时，把“周五前”之类换算成日期）、'
+        '问题（question，还没答案的）、成果（milestone，投稿、录用、获批、答辩等）、我自己的想法（idea）、其他要点（note）。'
+        '人名尽量用已有人物的写法。不要编造原文没有的内容，寒暄和重复的话不要。\n用 JSON 回复：$_itemSchema'),
+  ];
+}
+
+/// 看图：白板、幻灯片、手写笔记、截图 → 文字和条目。返回 JSON。
+String visionPrompt({DateTime? now}) => '今天是 ${_today(now ?? DateTime.now())}。这是一位水文气象研究者在会议或日常中拍的照片'
+    '（白板、幻灯片、手写笔记、论文图表或聊天截图）。请：\n'
+    '1. 把图里的文字完整、准确地转写出来（公式用 LaTeX，表格用 Markdown 表格）；\n'
+    '2. 用一句话概括这张图讲什么；\n'
+    '3. 如果里面有决定、待办、问题等，整理成条目。\n'
+    '用 JSON 回复：{"title":"一句话概括","text":"完整转写",${_itemSchema.substring(1, _itemSchema.length - 1)}}';
+
+/// 翻译一条记录（中英互译）。
+List<ChatMsg> translatePrompt(String text, {required bool toEnglish}) => [
+      const ChatMsg.system('You are a careful translator for a hydrometeorology researcher. Keep technical terms precise; '
+          'keep names, numbers and units unchanged.'),
+      ChatMsg.user(toEnglish
+          ? '把下面这段翻译成自然、专业的英文，只输出译文：\n$text'
+          : '把下面这段翻译成简洁的中文，专业术语后面括号保留英文原词，只输出译文：\n$text'),
+    ];
+
+/// 催办、跟进：替我写一条礼貌的消息，问问别人答应的事进展如何。
+List<ChatMsg> followUpPrompt(Notes notes, String toWhom, List<Entry> items, {bool english = false}) => [
+      const ChatMsg.system(_system),
+      ChatMsg.user('对方：$toWhom\n对方答应过、还没完成的事：\n${formatEntries(notes, items, includeIdeas: false)}\n'
+          '请帮我写一条${english ? '英文邮件' : '微信消息'}跟进这些事：语气礼貌、不施压，先简短问候，'
+          '逐条说明事项${english ? '' : '（可以合并成一两句）'}，问问进展或预计时间，必要时表示可以帮忙。${english ? '附上邮件主题。' : '不超过 120 字。'}'),
+    ];
+
+/// 会后邮件：发给参会人的纪要邮件。
+List<ChatMsg> minutesEmailPrompt(Notes notes, Meeting m, List<Entry> entries, {bool english = false}) => [
+      const ChatMsg.system(_system),
+      ChatMsg.user('${_meetingHeader(notes, m)}\n\n可对外分享的条目：\n${formatEntries(notes, entries, includeIdeas: false)}\n'
+          '请写一封发给参会人的会后邮件${english ? '（英文，学术场合的正式语气）' : ''}：主题、简短开头、讨论要点、决定、'
+          '行动项（负责人和截止日期）、结尾。只用上面的条目，不加入其他内容。'),
+    ];
+
+/// 会前英语准备：议程问题的英文问法、关键词、可能听到的回答。
+List<ChatMsg> englishPrepPrompt(Notes notes, Meeting m, List<Entry> agenda, {List<Entry> recent = const []}) => [
+      const ChatMsg.system('You coach a Chinese hydrometeorology PhD/postdoc whose spoken English is not yet fluent '
+          'to prepare for meetings with international supervisors and collaborators. Keep sentences short and easy to say.'),
+      ChatMsg.user('${_meetingHeader(notes, m)}\n\n要问或要谈的事：\n${formatEntries(notes, agenda, includeIdeas: false)}\n'
+          '${recent.isEmpty ? '' : '最近的相关记录（背景）：\n${formatEntries(notes, recent)}\n'}'
+          '请帮我准备这次会议的英语：\n1. 开场一两句（寒暄、说明今天想谈什么）\n'
+          '2. 每个议题：一句简短的英文说法 + 一个追问；需要汇报进展的，给 2～3 句汇报句型\n'
+          '3. 可能听到的回答里的关键词（英文 + 中文）\n4. 听不懂时礼貌请对方重复或解释的说法\n5. 结尾确认下一步的说法'),
+    ];
+
+/// 汇报提纲：见导师（或合作者）前，把上次以来完成的、正在做的、要请教的整理出来。
+List<ChatMsg> progressOutlinePrompt(Notes notes, String toWhom,
+        {required List<Entry> done, required List<Entry> open, required List<Entry> recent, bool english = false}) =>
+    [
+      const ChatMsg.system(_system),
+      ChatMsg.user('汇报对象：$toWhom\n\n上次见面以来完成的事：\n${formatEntries(notes, done)}\n'
+          '还没完成的行动和待问的问题：\n${formatEntries(notes, open)}\n最近的记录（含想法）：\n${formatEntries(notes, recent)}\n'
+          '请写一份见面时用的汇报提纲${english ? '（英文）' : ''}：1）进展（每条一句，先说结论）；2）遇到的问题和我的初步想法；'
+          '3）需要对方决定或帮助的事；4）下一步计划。简短，能直接照着讲。'),
+    ];
+
+/// 年度总结、阶段总结、基金进展报告等：用汇总好的素材起草。
+const reportStyles = <String, String>{
+  '年度总结': '中文年度工作总结：开头概述，然后按“主要进展与成果、重要决定、合作交流、存在的问题、下一年计划”组织',
+  '阶段总结': '中文阶段总结（例如博士阶段或博后阶段结束时）：回顾这一阶段的主线、关键转折和决定、成果、经验教训、带到下一阶段的事',
+  '基金进展报告': '基金项目进展报告：研究工作进展、取得的阶段性成果、存在的问题与调整、下一步工作计划；语言正式、具体',
+  '导师汇报': '给导师的简短汇报：这段时间做了什么、结果如何、遇到什么问题、需要导师决定什么、下一步',
+  'English progress report': 'An English annual progress report for a postdoc/PhD review: summary, achievements, key decisions, '
+      'collaborations, challenges, plans for next year. Formal but plain English.',
+};
+
+List<ChatMsg> reportPrompt(String material, String style) => [
+      const ChatMsg.system(_system),
+      ChatMsg.user('下面是从我的会议笔记里自动汇总的素材：\n\n$material\n\n'
+          '请据此起草：${reportStyles[style] ?? style}。只用素材里有的事实，数字照抄素材；素材不足的部分用【待补充】标出。'),
+    ];

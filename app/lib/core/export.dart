@@ -27,6 +27,7 @@ class Exporter {
       Kind.decision => '〔决定〕',
       Kind.action => '〔行动·${e.statusText}〕',
       Kind.answer => '〔答〕',
+      Kind.milestone => '〔成果·${e.statusText}〕',
     };
     final extra = [
       if (e.owner.isNotEmpty) '负责人：${persons[e.owner] ?? '?'}',
@@ -212,7 +213,7 @@ class Exporter {
   }
 
   /// 完整备份：全部改动（ops.jsonl，可恢复分类、关联、历史版本）+ 附件 + 当前数据快照（data.json，方便别的程序读）。
-  Future<List<int>> backupZip(NoteStore store) async {
+  Future<List<int>> backupZip(NoteStore store, {bool includeAudio = true}) async {
     final a = Archive();
     final ops = StringBuffer();
     var n = 0;
@@ -230,6 +231,7 @@ class Exporter {
     a.addFile(ArchiveFile.string('data.json', const JsonEncoder.withIndent(' ').convert(snapshot)));
     var blobsN = 0;
     for (final att in notes.repo.allAttachments()) {
+      if (!includeAudio && att.mime.startsWith('audio/')) continue;
       final data = await blobs.read(att.sha);
       if (data != null && a.findFile('blobs/${att.sha}') == null) {
         a.addFile(ArchiveFile.bytes('blobs/${att.sha}', data));

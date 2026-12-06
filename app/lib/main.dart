@@ -48,8 +48,11 @@ class _ResearchNoteAppState extends State<ResearchNoteApp> with WidgetsBindingOb
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // 回到前台时立即同步一次（手机上从后台切回来）
+    final app = Provider.of<AppState>(context, listen: false);
     if (state == AppLifecycleState.resumed) {
-      Provider.of<AppState>(context, listen: false).sync.syncNow();
+      app.onResume();
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      app.lock.onBackground();
     }
   }
 

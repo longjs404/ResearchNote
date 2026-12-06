@@ -13,6 +13,8 @@ abstract final class ET {
   static const template = 'template';
   static const setting = 'setting';
   static const view = 'view';
+  static const paper = 'paper';
+  static const recording = 'recording';
 }
 
 /// 字段类型。`mvr` 是长文本：保留每个版本，两台设备同时修改时能看到两个版本。
@@ -38,6 +40,10 @@ const specs = <String, EntitySpec>{
     'aliases': FT.text,
     'color': FT.int,
     'description': FT.mvr,
+    'start_date': FT.text, // 起止日期 yyyy-MM-dd
+    'end_date': FT.text,
+    'funding': FT.text, // 经费来源、基金号
+    'noai': FT.bool, // 不发给大模型
     'archived': FT.bool,
     'sort': FT.real,
     'created': FT.int,
@@ -56,6 +62,8 @@ const specs = <String, EntitySpec>{
     'met': FT.text,
     'notes': FT.mvr,
     'extra': FT.json,
+    'cadence': FT.int, // 希望多少天至少见一次（0 = 不提醒）
+    'noai': FT.bool,
     'is_me': FT.bool,
     'archived': FT.bool,
     'color': FT.int,
@@ -70,8 +78,9 @@ const specs = <String, EntitySpec>{
     'location': FT.text,
     'sections': FT.json,
     'summary': FT.mvr,
-    'status': FT.text, // live / done
+    'status': FT.text, // planned 计划中 / live 进行中 / done 已结束
     'template': FT.text,
+    'noai': FT.bool,
     'created': FT.int,
     'deleted': FT.bool,
   }),
@@ -95,6 +104,11 @@ const specs = <String, EntitySpec>{
     'created': FT.int,
     'tags': FT.text,
     'origin': FT.text,
+    'audio': FT.text, // 记下这条时正在录的录音（recording ID）
+    'audio_ms': FT.int, // 在录音里的位置（毫秒）
+    'supersedes': FT.text, // 调整后的决定 → 被它取代的旧决定
+    'noai': FT.bool,
+    'en': FT.text, // 英文版（翻译后保存）
     'deleted': FT.bool,
   }),
   ET.link: EntitySpec(ET.link, 'links', {
@@ -129,6 +143,34 @@ const specs = <String, EntitySpec>{
     'sort': FT.real,
     'deleted': FT.bool,
   }),
+  ET.paper: EntitySpec(ET.paper, 'papers', {
+    'title': FT.text,
+    'authors': FT.text,
+    'year': FT.int,
+    'venue': FT.text,
+    'doi': FT.text,
+    'url': FT.text,
+    'endnote': FT.text, // EndNote 记录号（Record Number）
+    'citekey': FT.text,
+    'abstract': FT.mvr,
+    'note': FT.mvr,
+    'tags': FT.text,
+    'archived': FT.bool,
+    'created': FT.int,
+    'deleted': FT.bool,
+  }),
+  ET.recording: EntitySpec(ET.recording, 'recordings', {
+    'meeting': FT.text,
+    'att': FT.text, // 音频附件 ID
+    'started': FT.int,
+    'duration': FT.int,
+    'transcript': FT.json, // [{s, e, t, k}] 毫秒、文字、说话人
+    'status': FT.text, // '' 未转写 / running / done / failed
+    'error': FT.text,
+    'asr': FT.text, // 用哪家转写的
+    'created': FT.int,
+    'deleted': FT.bool,
+  }),
 };
 
 /// 关联类型。
@@ -138,6 +180,7 @@ abstract final class Rel {
   static const attendee = 'attendee'; // 会议 → 参会人
   static const agenda = 'agenda'; // 会议 → 带入议程的问题
   static const member = 'member'; // 人物 → 项目（参与成员）
+  static const paper = 'paper'; // 记录/会议 → 文献
 }
 
 String linkId(String src, String rel, String dst) => '$src|$rel|$dst';
@@ -149,7 +192,8 @@ enum Kind {
   question('问题', '还没问或还没解决的问题'),
   decision('决定', '会上作出的决定，附理由'),
   action('行动', '要做的事：负责人、截止日'),
-  answer('答案', '问题的答复');
+  answer('答案', '问题的答复'),
+  milestone('成果', '论文、基金、开题答辩等成果和里程碑');
 
   const Kind(this.label, this.hint);
 
@@ -160,6 +204,9 @@ enum Kind {
 
   /// 速记时可选的类型（答案只在问题下面添加）。
   static const capture = [note, idea, question, decision, action];
+
+  /// 可以手动选的全部类型。
+  static const selectable = [note, idea, question, decision, action, milestone];
 }
 
 /// 各类记录的状态。
@@ -195,6 +242,11 @@ const statusDefs = <Kind, List<StatusDef>>{
     StatusDef('developing', '推进中', open: true),
     StatusDef('adopted', '已采纳'),
     StatusDef('parked', '搁置'),
+  ],
+  Kind.milestone: [
+    StatusDef('planned', '计划中', open: true),
+    StatusDef('achieved', '已达成'),
+    StatusDef('dropped', '已放弃'),
   ],
 };
 
@@ -245,6 +297,10 @@ class Project extends EntityRow {
   double get sort => asDouble(raw['sort']);
   int get created => asInt(raw['created']);
   int get color => asInt(raw['color']) == 0 ? colorFor(id) : asInt(raw['color']);
+  String get startDate => asStr(raw['start_date']);
+  String get endDate => asStr(raw['end_date']);
+  String get funding => asStr(raw['funding']);
+  bool get noai => asBool(raw['noai']);
 
   String get kindLabel => projectKinds[kind] ?? kind;
 
@@ -271,6 +327,8 @@ class Person extends EntityRow {
   bool get isMe => asBool(raw['is_me']);
   bool get archived => asBool(raw['archived']);
   int get created => asInt(raw['created']);
+  int get cadence => asInt(raw['cadence']);
+  bool get noai => asBool(raw['noai']);
   int get color => asInt(raw['color']) == 0 ? colorFor(id) : asInt(raw['color']);
 
   /// 自定义字段 [{k, v}]。
@@ -315,6 +373,8 @@ class Meeting extends EntityRow {
   String get template => asStr(raw['template']);
   int get created => asInt(raw['created']);
   bool get live => status == 'live';
+  bool get planned => status == 'planned';
+  bool get noai => asBool(raw['noai']);
 
   DateTime get startTime => fromMs(start == 0 ? created : start);
 
@@ -356,6 +416,11 @@ class Entry extends EntityRow {
   String get tags => asStr(raw['tags']);
   String get origin => asStr(raw['origin']);
   bool get deleted => asBool(raw['deleted']);
+  String get audio => asStr(raw['audio']);
+  int get audioMs => asInt(raw['audio_ms']);
+  String get supersedes => asStr(raw['supersedes']);
+  bool get noai => asBool(raw['noai']);
+  String get en => asStr(raw['en']);
 
   DateTime get createdTime => fromMs(created);
 
@@ -413,6 +478,77 @@ class SavedView extends EntityRow {
     final v = raw['query'];
     return v is String && v.isNotEmpty ? asMap(_tryJson(v)) : <String, dynamic>{};
   }
+}
+
+class Paper extends EntityRow {
+  Paper(this.raw);
+
+  @override
+  final Map<String, Object?> raw;
+
+  String get title => asStr(raw['title']);
+  String get authors => asStr(raw['authors']);
+  int get year => asInt(raw['year']);
+  String get venue => asStr(raw['venue']);
+  String get doi => asStr(raw['doi']);
+  String get url => asStr(raw['url']);
+  String get endnote => asStr(raw['endnote']);
+  String get citekey => asStr(raw['citekey']);
+  String get abstract => asStr(raw['abstract']);
+  String get note => asStr(raw['note']);
+  String get tags => asStr(raw['tags']);
+  bool get archived => asBool(raw['archived']);
+  int get created => asInt(raw['created']);
+
+  /// 第一作者姓氏 + 年份，例如 “Immerzeel 2020”。
+  String get short {
+    final first = splitList(authors.replaceAll(';', ',')).firstOrNull ?? '';
+    final family = first.contains(' ') && !RegExp(r'[一-鿿]').hasMatch(first) ? first.split(' ').last : first;
+    final y = year > 0 ? ' $year' : '';
+    if (family.isEmpty) return title.isEmpty ? (doi.isEmpty ? '未命名文献' : doi) : firstLine(title, max: 30);
+    return '$family${splitList(authors.replaceAll(';', ',')).length > 1 ? ' 等' : ''}$y';
+  }
+
+  String get display => title.isEmpty ? short : '$short · ${firstLine(title, max: 60)}';
+}
+
+/// 录音转写里的一句。
+class TranscriptLine {
+  const TranscriptLine(this.start, this.end, this.text, {this.speaker = ''});
+
+  final int start;
+  final int end;
+  final String text;
+  final String speaker;
+
+  Map<String, Object> toJson() => {'s': start, 'e': end, 't': text, if (speaker.isNotEmpty) 'k': speaker};
+
+  static TranscriptLine fromJson(Map<String, dynamic> m) =>
+      TranscriptLine(asInt(m['s']), asInt(m['e']), asStr(m['t']), speaker: asStr(m['k']));
+}
+
+class Recording extends EntityRow {
+  Recording(this.raw);
+
+  @override
+  final Map<String, Object?> raw;
+
+  String get meeting => asStr(raw['meeting']);
+  String get att => asStr(raw['att']);
+  int get started => asInt(raw['started']);
+  int get duration => asInt(raw['duration']);
+  String get status => asStr(raw['status']);
+  String get error => asStr(raw['error']);
+  String get asr => asStr(raw['asr']);
+  int get created => asInt(raw['created']);
+
+  List<TranscriptLine> get transcript {
+    final v = raw['transcript'];
+    final list = v is String && v.isNotEmpty ? asList(_tryJson(v)) : const [];
+    return [for (final e in list) if (e is Map) TranscriptLine.fromJson(asMap(e))];
+  }
+
+  String get transcriptText => transcript.map((l) => l.speaker.isEmpty ? l.text : '${l.speaker}：${l.text}').join('\n');
 }
 
 /// 一个长文本字段的某个版本。

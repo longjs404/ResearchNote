@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -138,6 +139,62 @@ class LlmClient {
     final out = parts.where((p) => asMap(p)['type'] == 'text').map((p) => asStr(asMap(p)['text'])).join().trim();
     if (out.isEmpty) throw AiException('$label 返回了空内容');
     return out;
+  }
+
+  /// 看图：图片（已缩小）+ 提问。OpenAI 兼容接口用 image_url（data URI），Claude 用 base64 图片块。
+  Future<String> vision(String prompt, List<(Uint8List, String)> images, {int maxTokens = 3000}) async {
+    if (model.trim().isEmpty) throw AiException('$label 还没有选看图模型');
+    final http.Response r;
+    if (spec.protocol == LlmProtocol.anthropic) {
+      r = await _send(() => _http.post(Uri.parse('$_base/v1/messages'),
+          headers: _headers,
+          body: jsonEncode({
+            'model': model.trim(),
+            'max_tokens': maxTokens,
+            'messages': [
+              {
+                'role': 'user',
+                'content': [
+                  for (final (bytes, mime) in images)
+                    {
+                      'type': 'image',
+                      'source': {'type': 'base64', 'media_type': mime, 'data': base64Encode(bytes)},
+                    },
+                  {'type': 'text', 'text': prompt},
+                ],
+              },
+            ],
+          })));
+      final text = utf8.decode(r.bodyBytes, allowMalformed: true);
+      if (r.statusCode != 200) throw AiException('$label 返回 ${r.statusCode}：${_errorDetail(text)}');
+      final parts = asList(asMap(jsonDecode(text))['content']);
+      return parts.where((p) => asMap(p)['type'] == 'text').map((p) => asStr(asMap(p)['text'])).join().trim();
+    }
+    r = await _send(() => _http.post(Uri.parse('$_base/chat/completions'),
+        headers: _headers,
+        body: jsonEncode({
+          'model': model.trim(),
+          'messages': [
+            {
+              'role': 'user',
+              'content': [
+                for (final (bytes, mime) in images)
+                  {
+                    'type': 'image_url',
+                    'image_url': {'url': 'data:$mime;base64,${base64Encode(bytes)}'},
+                  },
+                {'type': 'text', 'text': prompt},
+              ],
+            },
+          ],
+          spec.tokenParam: maxTokens,
+          'stream': false,
+        })));
+    final text = utf8.decode(r.bodyBytes, allowMalformed: true);
+    if (r.statusCode != 200) throw AiException('$label 返回 ${r.statusCode}：${_errorDetail(text)}');
+    final choices = asList(asMap(jsonDecode(text))['choices']);
+    if (choices.isEmpty) throw AiException('$label 没有返回内容');
+    return _stripThinking(asStr(asMap(asMap(choices.first)['message'])['content']).trim());
   }
 
   /// 有的模型把思考过程放在 `<think>` 标签里，去掉。

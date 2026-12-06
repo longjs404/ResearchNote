@@ -2,7 +2,7 @@ name: researchnote
 description: "ResearchNote 科研会议笔记本：会议速记、人物档案、课题层级、待问问题，手机与电脑同步"
 publish_to: 'none'
 
-version: 1.0.0
+version: 1.1.0
 
 environment:
   sdk: ^3.14.0
@@ -29,6 +29,14 @@ dependencies:
   quick_actions: ^1.1.1
   image_picker: ^1.2.4
   archive: ^4.7.1
+  xml: ^7.2.0
+  record: ^7.2.0
+  audioplayers: ^6.8.1
+  flutter_local_notifications: ^23.0.4
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
+  home_widget: ^0.10.0
+  image: ^4.5.4
   rn_sync:
     path: ../packages/rn_sync
 

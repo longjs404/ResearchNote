@@ -22,7 +22,7 @@ class _HubSettingsPageState extends State<HubSettingsPage> {
 
   Future<String> _code() async {
     final app = appOf(context, listen: false);
-    return app.hub!.connectionCode(extra: {'llm': await app.llm.exportForConnection()});
+    return app.hub!.connectionCode(extra: {'llm': await app.llm.exportForConnection(), 'media': app.media.exportForConnection()});
   }
 
   @override

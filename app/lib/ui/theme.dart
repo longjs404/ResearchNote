@@ -27,6 +27,7 @@ Color kindColor(Kind k, Brightness b) {
     Kind.decision => dark ? const Color(0xFF81C784) : const Color(0xFF2E7D32),
     Kind.action => dark ? const Color(0xFF64B5F6) : const Color(0xFF1565C0),
     Kind.answer => dark ? const Color(0xFF4DB6AC) : const Color(0xFF00796B),
+    Kind.milestone => dark ? const Color(0xFFF06292) : const Color(0xFFC2185B),
   };
 }
 
@@ -37,4 +38,5 @@ IconData kindIcon(Kind k) => switch (k) {
       Kind.decision => Icons.gavel,
       Kind.action => Icons.task_alt,
       Kind.answer => Icons.subdirectory_arrow_right,
+      Kind.milestone => Icons.emoji_events_outlined,
     };

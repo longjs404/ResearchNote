@@ -442,6 +442,12 @@ class NoteStore {
 
   int get opCount => asInt(db.select('SELECT COUNT(*) AS n FROM ops').first['n']);
 
+  /// 某个实体的全部改动，按时间顺序（历史版本用）。
+  List<Op> opsOf(String etype, String eid) => [
+        for (final r in db.select('SELECT body FROM ops WHERE etype = ? AND eid = ? ORDER BY hlc', [etype, eid]))
+          if (_json(r['body'] as String) case final Map<dynamic, dynamic> m) Op.fromJson(asMap(m)),
+      ];
+
   /// 全部改动（备份用），按时间顺序。
   Iterable<Op> allOps() sync* {
     final stmt = db.raw.prepare('SELECT body FROM ops ORDER BY hlc');
