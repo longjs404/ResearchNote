@@ -45,10 +45,16 @@ class SyncController extends ChangeNotifier {
 
   int get pending => engine.store.unpushedCount;
 
+  /// 是否配置了至少一个远端（不创建网络客户端，界面上频繁调用）。
+  bool get hasRemotes =>
+      (ossEnabled && oss != null && oss!.valid) ||
+      localHubStore != null ||
+      (hubEnabled && hubUrls.isNotEmpty && hubToken.isNotEmpty);
+
   SyncState get state {
     if (_running) return SyncState.syncing;
     if (cipherError != null) return SyncState.error;
-    if (remotes().isEmpty) return SyncState.notConfigured;
+    if (!hasRemotes) return SyncState.notConfigured;
     if (lastResults.isEmpty) return SyncState.idle;
     final results = lastResults.values.toList();
     if (results.any((r) => !r.ok && !r.offline)) return SyncState.error;
@@ -187,6 +193,21 @@ class SyncController extends ChangeNotifier {
           HubRemote(hubUrls, hubToken),
       ];
 
+  /// 已启用远端的 (标识, 名称)，界面显示用。
+  List<(String, String)> remoteLabels() => [
+        if (ossEnabled && oss != null && oss!.valid) ('oss', '阿里云 OSS'),
+        if (localHubStore != null)
+          ('hub', '本机 Hub')
+        else if (hubEnabled && hubUrls.isNotEmpty && hubToken.isNotEmpty)
+          ('hub', 'Tailscale Hub'),
+      ];
+
+  Future<void> _closeAll(List<RemoteStore> list) async {
+    for (final r in list) {
+      if (r is! FolderRemote) await r.close();
+    }
+  }
+
   RemoteStore? remoteById(String id) {
     for (final r in remotes()) {
       if (r.id == id) return r;
@@ -222,7 +243,7 @@ class SyncController extends ChangeNotifier {
           lastResults[r.id] = res;
           if (res.ok) lastSyncAt = DateTime.now();
           if (!res.ok || res.summary != '已是最新') _log('${r.label}：${res.summary}');
-          if (r is! FolderRemote) await r.close();
+          await _closeAll([r]);
         }
       } while (_again);
     } catch (e) {
@@ -235,7 +256,7 @@ class SyncController extends ChangeNotifier {
 
   /// 本地有改动后稍等几秒再推（连续记录时合并成一次）。
   void schedule({Duration delay = const Duration(seconds: 8)}) {
-    if (!settings.autoSync || remotes().isEmpty) {
+    if (!settings.autoSync || !hasRemotes) {
       notifyListeners();
       return;
     }
@@ -247,7 +268,7 @@ class SyncController extends ChangeNotifier {
   void start() {
     _timer?.cancel();
     _timer = null;
-    if (!settings.autoSync || remotes().isEmpty) return;
+    if (!settings.autoSync || !hasRemotes) return;
     final interval = Duration(seconds: _fast ? 20 : settings.syncIntervalSec);
     _timer = Timer.periodic(interval, (_) => syncNow());
   }
@@ -268,21 +289,35 @@ class SyncController extends ChangeNotifier {
       throw SyncException(e.message);
     } on CipherException catch (e) {
       throw SyncException(e.message);
+    } finally {
+      await _closeAll([r]);
     }
   }
 
   Future<List<DeviceInfo>> devices() async {
-    for (final r in remotes()) {
-      try {
-        return await engine.devices(r);
-      } catch (_) {
-        continue;
+    final list = remotes();
+    try {
+      for (final r in list) {
+        try {
+          return await engine.devices(r);
+        } catch (_) {
+          continue;
+        }
       }
+      return const [];
+    } finally {
+      await _closeAll(list);
     }
-    return const [];
   }
 
-  Future<bool> fetchBlob(String sha) => engine.downloadBlob(sha, remotes());
+  Future<bool> fetchBlob(String sha) async {
+    final list = remotes();
+    try {
+      return await engine.downloadBlob(sha, list);
+    } finally {
+      await _closeAll(list);
+    }
+  }
 
   @override
   void dispose() {

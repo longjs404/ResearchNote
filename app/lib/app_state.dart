@@ -111,7 +111,7 @@ class AppState extends ChangeNotifier {
   /// 有本机改动还没推到远端的实体（列表里显示“已存本机”标记）。
   Set<String> get unsynced => _unsynced ??= store.unsyncedEntityIds();
 
-  bool get syncConfigured => sync.remotes().isNotEmpty;
+  bool get syncConfigured => sync.hasRemotes;
 
   /// 设置改了（外观等）后刷新界面。
   void refresh() => notifyListeners();

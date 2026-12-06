@@ -50,7 +50,7 @@ class _SyncSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = appOf(context);
     final s = app.sync;
-    final remotes = s.remotes();
+    final remotes = s.remoteLabels();
     return ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
       ListTile(
         contentPadding: EdgeInsets.zero,
@@ -60,13 +60,13 @@ class _SyncSheet extends StatelessWidget {
       ),
       if (remotes.isEmpty)
         const Text('还没有设置同步。数据只保存在这台设备上；在 设置 › 同步 里填写 OSS 或 Hub，或者粘贴连接码。'),
-      for (final r in remotes)
+      for (final (id, label) in remotes)
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: Icon(r.id == 'oss' ? Icons.cloud_outlined : Icons.lan_outlined),
-          title: Text(r.label),
+          leading: Icon(id == 'oss' ? Icons.cloud_outlined : Icons.lan_outlined),
+          title: Text(label),
           subtitle: Text(() {
-            final res = s.lastResults[r.id];
+            final res = s.lastResults[id];
             if (res == null) return '还没同步过';
             return '${fmtShort(res.at)}：${res.summary}';
           }()),
