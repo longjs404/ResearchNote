@@ -1,0 +1,404 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../ai/prompts.dart';
+import '../../core/model.dart';
+import '../../core/repo.dart';
+import '../../core/util.dart';
+import '../ai_ui.dart';
+import '../common.dart';
+import '../entry_page.dart';
+import '../widgets/entry_tile.dart';
+import '../widgets/pickers.dart';
+import '../widgets/sync_badge.dart';
+import 'meeting_page.dart';
+import 'new_meeting_page.dart';
+
+Future<void> openProject(BuildContext context, String id) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProjectPage(projectId: id)));
+
+Future<void> openProjectEditor(BuildContext context, String id) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProjectEditPage(projectId: id)));
+
+Future<void> createProjectFlow(BuildContext context, {String parent = '', String kind = 'project'}) async {
+  final app = appOf(context, listen: false);
+  final name = await promptText(context, parent.isEmpty ? '新建${projectKinds[kind]}' : '新建下级', hint: '名称');
+  if (name == null || name.trim().isEmpty || !context.mounted) return;
+  final id = app.notes.createProject(name: name, parent: parent, kind: parent.isEmpty ? kind : 'project');
+  openProject(context, id);
+}
+
+/// 课题层级：研究方向 → 项目 → 子课题。归档的（结题、改方向）默认隐藏，关联不会断。
+class ProjectsPage extends StatefulWidget {
+  const ProjectsPage({super.key});
+
+  @override
+  State<ProjectsPage> createState() => _ProjectsPageState();
+}
+
+class _ProjectsPageState extends State<ProjectsPage> {
+  bool _archived = false;
+  final Set<String> _collapsed = {};
+
+  @override
+  Widget build(BuildContext context) {
+    final app = appOf(context);
+    final all = app.repo.projects(includeArchived: _archived);
+    final ids = {for (final p in all) p.id};
+    final byParent = <String, List<Project>>{};
+    for (final p in all) {
+      byParent.putIfAbsent(ids.contains(p.parent) ? p.parent : '', () => []).add(p);
+    }
+    final openCount = <String, int>{};
+    for (final e in app.repo.entries(const EntryFilter(onlyOpen: true, limit: 5000))) {
+      for (final p in app.repo.entryProjects(e.id)) {
+        openCount[p] = (openCount[p] ?? 0) + 1;
+      }
+    }
+    final rows = <Widget>[];
+    void walk(String parent, int depth) {
+      for (final p in byParent[parent] ?? const <Project>[]) {
+        final kids = byParent[p.id] ?? const <Project>[];
+        final collapsed = _collapsed.contains(p.id);
+        rows.add(ListTile(
+          contentPadding: EdgeInsets.only(left: 8.0 + depth * 22, right: 8),
+          leading: kids.isEmpty
+              ? Padding(padding: const EdgeInsets.all(12), child: CircleAvatar(radius: 6, backgroundColor: Color(p.color)))
+              : IconButton(
+                  icon: Icon(collapsed ? Icons.chevron_right : Icons.expand_more),
+                  onPressed: () => setState(() => collapsed ? _collapsed.remove(p.id) : _collapsed.add(p.id)),
+                ),
+          title: Text(p.archived ? '${p.name}（已归档）' : p.name,
+              style: TextStyle(fontWeight: depth == 0 ? FontWeight.w600 : null, color: p.archived ? Theme.of(context).colorScheme.outline : null)),
+          subtitle: Text([p.kindLabel, if (p.status != 'active') projectStatuses[p.status] ?? p.status].join(' · ')),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            if ((openCount[p.id] ?? 0) > 0) Badge(label: Text('${openCount[p.id]}'), child: const Icon(Icons.pending_actions_outlined)),
+            PopupMenuButton<String>(
+              onSelected: (v) {
+                switch (v) {
+                  case 'sub':
+                    createProjectFlow(context, parent: p.id);
+                  case 'edit':
+                    openProjectEditor(context, p.id);
+                  case 'archive':
+                    app.notes.archiveProject(p.id, !p.archived);
+                }
+              },
+              itemBuilder: (c) => [
+                const PopupMenuItem(value: 'sub', child: Text('新建下级')),
+                const PopupMenuItem(value: 'edit', child: Text('编辑')),
+                PopupMenuItem(value: 'archive', child: Text(p.archived ? '取消归档' : '归档')),
+              ],
+            ),
+          ]),
+          onTap: () => openProject(context, p.id),
+        ));
+        if (!collapsed) walk(p.id, depth + 1);
+      }
+    }
+
+    walk('', 0);
+    return Scaffold(
+      appBar: AppBar(title: const Text('课题'), actions: [
+        IconButton(
+          tooltip: _archived ? '隐藏已归档' : '显示已归档',
+          icon: Icon(_archived ? Icons.archive : Icons.archive_outlined),
+          onPressed: () => setState(() => _archived = !_archived),
+        ),
+        const SyncBadge(),
+      ]),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          final kind = await showDialog<String>(
+            context: context,
+            builder: (c) => SimpleDialog(title: const Text('新建'), children: [
+              SimpleDialogOption(onPressed: () => Navigator.pop(c, 'area'), child: const Text('研究方向（最上层）')),
+              SimpleDialogOption(onPressed: () => Navigator.pop(c, 'project'), child: const Text('项目')),
+            ]),
+          );
+          if (kind != null && context.mounted) createProjectFlow(context, kind: kind);
+        },
+        icon: const Icon(Icons.add),
+        label: const Text('新建'),
+      ),
+      body: MaxWidth(
+        child: rows.isEmpty
+            ? const EmptyHint('还没有课题。建议按 研究方向 → 具体项目 组织；会上用 #项目名 关联。', icon: Icons.account_tree_outlined)
+            : ListView(padding: const EdgeInsets.only(bottom: 88), children: rows),
+      ),
+    );
+  }
+}
+
+/// 项目页：概览、全部记录、待解决、决策日志、想法、会议。默认包含下级项目的内容。
+class ProjectPage extends StatefulWidget {
+  const ProjectPage({super.key, required this.projectId});
+
+  final String projectId;
+
+  @override
+  State<ProjectPage> createState() => _ProjectPageState();
+}
+
+class _ProjectPageState extends State<ProjectPage> {
+  bool _withSub = true;
+  Kind? _kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = appOf(context);
+    final p = app.repo.project(widget.projectId);
+    if (p == null) return Scaffold(appBar: AppBar(), body: const EmptyHint('项目不存在'));
+    final filter = EntryFilter(projectIds: {p.id}, includeSubprojects: _withSub, limit: 3000);
+    final entries = app.repo.entries(filter);
+    final open = entries.where((e) => e.open && (e.kind == Kind.question || e.kind == Kind.action)).toList();
+    final decisions = entries.where((e) => e.kind == Kind.decision).toList();
+    final ideas = entries.where((e) => e.kind == Kind.idea).toList();
+    final meetings = app.repo.meetings(projectIds: _withSub ? app.repo.withDescendants({p.id}) : {p.id});
+    final children = app.repo.projects().where((x) => x.parent == p.id).toList();
+    final members = app.store.linkSources(p.id, Rel.member);
+    final lk = Lookup.of(app);
+
+    return DefaultTabController(
+      length: 6,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(p.name, overflow: TextOverflow.ellipsis),
+            Text(app.repo.projectPath(p.id), style: Theme.of(context).textTheme.bodySmall, overflow: TextOverflow.ellipsis),
+          ]),
+          actions: [
+            IconButton(tooltip: '编辑', icon: const Icon(Icons.edit_outlined), onPressed: () => openProjectEditor(context, p.id)),
+            PopupMenuButton<String>(
+              onSelected: (v) async {
+                switch (v) {
+                  case 'sub':
+                    await createProjectFlow(context, parent: p.id);
+                  case 'archive':
+                    app.notes.archiveProject(p.id, !p.archived);
+                  case 'export':
+                    await Clipboard.setData(ClipboardData(text: app.exporter.project(p.id)));
+                    if (context.mounted) toast(context, '已复制项目记录（Markdown）');
+                }
+              },
+              itemBuilder: (c) => [
+                const PopupMenuItem(value: 'sub', child: Text('新建下级')),
+                PopupMenuItem(value: 'archive', child: Text(p.archived ? '取消归档' : '归档（结题、改方向）')),
+                const PopupMenuItem(value: 'export', child: Text('复制为 Markdown')),
+              ],
+            ),
+          ],
+          bottom: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
+            const Tab(text: '概览'),
+            Tab(text: '记录（${entries.length}）'),
+            Tab(text: '待解决（${open.length}）'),
+            Tab(text: '决策日志（${decisions.length}）'),
+            Tab(text: '想法（${ideas.length}）'),
+            Tab(text: '会议（${meetings.length}）'),
+          ]),
+        ),
+        body: TabBarView(children: [
+          MaxWidth(
+            width: 760,
+            child: ListView(padding: const EdgeInsets.all(12), children: [
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                FilledButton.icon(
+                  icon: const Icon(Icons.auto_awesome),
+                  label: const Text('进展摘要（AI）'),
+                  onPressed: () => runAi(context,
+                      title: '${p.name} 进展摘要', build: () => projectDigestPrompt(app.notes, p, entries.take(120).toList())),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.groups_outlined),
+                  label: const Text('开项目会'),
+                  onPressed: () => startNewMeeting(context, projects: {p.id}, mtype: '项目会'),
+                ),
+                FilterChip(
+                  label: const Text('包含下级项目'),
+                  selected: _withSub,
+                  onSelected: (v) => setState(() => _withSub = v),
+                ),
+              ]),
+              const SizedBox(height: 8),
+              Card(
+                child: Column(children: [
+                  ListTile(
+                    title: Text('${p.kindLabel} · ${projectStatuses[p.status] ?? p.status}${p.archived ? ' · 已归档' : ''}'),
+                    subtitle: p.aliases.isEmpty ? null : Text('别名：${p.aliases}'),
+                  ),
+                  if (p.description.isNotEmpty) ListTile(title: const Text('简介'), subtitle: Text(p.description)),
+                ]),
+              ),
+              if (p.conflict)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.call_split),
+                    title: const Text('简介有冲突版本'),
+                    onTap: () => showConflict(context, ET.project, p.id, 'description'),
+                  ),
+                ),
+              SectionHeader('下级（${children.length}）',
+                  trailing: TextButton(onPressed: () => createProjectFlow(context, parent: p.id), child: const Text('新建'))),
+              for (final c in children)
+                ListTile(
+                  leading: CircleAvatar(radius: 6, backgroundColor: Color(c.color)),
+                  title: Text(c.archived ? '${c.name}（已归档）' : c.name),
+                  subtitle: Text(c.kindLabel),
+                  onTap: () => openProject(context, c.id),
+                ),
+              SectionHeader('参与成员（${members.length}）',
+                  trailing: TextButton(
+                    onPressed: () async {
+                      final r = await pickPersons(context, selected: members.toSet(), title: '参与成员');
+                      if (r == null) return;
+                      for (final id in r.difference(members.toSet())) {
+                        app.store.setLink(id, Rel.member, p.id);
+                      }
+                      for (final id in members.toSet().difference(r)) {
+                        app.store.setLink(id, Rel.member, p.id, active: false);
+                      }
+                    },
+                    child: const Text('编辑'),
+                  )),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                for (final m in members)
+                  if (lk.persons[m] != null) Chip(avatar: PersonAvatar(lk.persons[m]!, size: 22), label: Text(lk.personName(m))),
+              ]),
+            ]),
+          ),
+          MaxWidth(
+            child: ListView(children: [
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Wrap(spacing: 6, children: [
+                  ChoiceChip(label: const Text('全部'), selected: _kind == null, onSelected: (_) => setState(() => _kind = null)),
+                  for (final k in Kind.capture)
+                    ChoiceChip(label: Text(k.label), selected: _kind == k, onSelected: (_) => setState(() => _kind = k)),
+                ]),
+              ),
+              for (final e in entries.where((e) => _kind == null || e.kind == _kind)) EntryTile(e, dense: true),
+              if (entries.isEmpty) const EmptyHint('还没有记录。会上用 #项目名，或在会议里关联这个项目。'),
+            ]),
+          ),
+          MaxWidth(
+            child: ListView(children: [
+              if (open.isEmpty) const EmptyHint('没有未解决的问题和行动'),
+              for (final e in open) EntryTile(e, dense: true),
+            ]),
+          ),
+          MaxWidth(
+            child: ListView(children: [
+              if (decisions.isEmpty) const EmptyHint('还没有决定。会上把“决定”单独标出来，并写下理由。'),
+              for (final e in decisions) EntryTile(e),
+            ]),
+          ),
+          MaxWidth(child: ListView(children: [if (ideas.isEmpty) const EmptyHint('还没有想法'), for (final e in ideas) EntryTile(e, dense: true)])),
+          MaxWidth(
+            child: ListView(children: [
+              if (meetings.isEmpty) const EmptyHint('还没有关联的会议'),
+              for (final m in meetings)
+                ListTile(
+                  leading: const Icon(Icons.groups_outlined),
+                  title: Text(m.displayTitle),
+                  subtitle: Text('${m.mtype} · ${fmtShort(m.startTime)}'),
+                  onTap: () => openMeeting(context, m.id),
+                ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// 编辑项目：名称、类型、上级、状态、别名、简介。
+class ProjectEditPage extends StatefulWidget {
+  const ProjectEditPage({super.key, required this.projectId});
+
+  final String projectId;
+
+  @override
+  State<ProjectEditPage> createState() => _ProjectEditPageState();
+}
+
+class _ProjectEditPageState extends State<ProjectEditPage> {
+  final _name = TextEditingController();
+  final _aliases = TextEditingController();
+  final _desc = TextEditingController();
+  String _kind = 'project';
+  String _status = 'active';
+  String _parent = '';
+  bool _loaded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = appOf(context);
+    final p = app.repo.project(widget.projectId);
+    if (p == null) return Scaffold(appBar: AppBar(), body: const EmptyHint('项目不存在'));
+    if (!_loaded) {
+      _loaded = true;
+      _name.text = p.name;
+      _aliases.text = p.aliases;
+      _desc.text = p.description;
+      _kind = p.kind;
+      _status = p.status;
+      _parent = p.parent;
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('编辑课题'), actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: FilledButton(
+            onPressed: () {
+              app.notes.updateProject(p.id, {
+                if (_name.text.trim().isNotEmpty) 'name': _name.text.trim(),
+                'aliases': _aliases.text.trim(),
+                'description': _desc.text,
+                'kind': _kind,
+                'status': _status,
+                'parent': _parent,
+              });
+              Navigator.pop(context);
+            },
+            child: const Text('保存'),
+          ),
+        ),
+      ]),
+      body: MaxWidth(
+        width: 640,
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          TextField(controller: _name, decoration: const InputDecoration(labelText: '名称')),
+          const SizedBox(height: 12),
+          Wrap(spacing: 6, children: [
+            for (final e in projectKinds.entries)
+              ChoiceChip(label: Text(e.value), selected: _kind == e.key, onSelected: (_) => setState(() => _kind = e.key)),
+          ]),
+          const SizedBox(height: 12),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.account_tree_outlined),
+            title: Text(_parent.isEmpty ? '没有上级（最上层）' : app.repo.projectPath(_parent)),
+            subtitle: const Text('上级（改了以后，原有记录和会议的关联不变）'),
+            trailing: const Icon(Icons.edit),
+            onTap: () async {
+              final r = await pickProjects(context,
+                  selected: {if (_parent.isNotEmpty) _parent}, single: true, title: '选择上级', exclude: app.repo.withDescendants({p.id}));
+              if (r != null) setState(() => _parent = r.isEmpty ? '' : r.first);
+            },
+          ),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, children: [
+            for (final e in projectStatuses.entries)
+              ChoiceChip(label: Text(e.value), selected: _status == e.key, onSelected: (_) => setState(() => _status = e.key)),
+          ]),
+          const SizedBox(height: 12),
+          TextField(controller: _aliases, decoration: const InputDecoration(labelText: '别名（逗号分隔，# 时也认）')),
+          const SizedBox(height: 12),
+          TextField(controller: _desc, minLines: 3, maxLines: 12, decoration: const InputDecoration(labelText: '简介')),
+          const SizedBox(height: 12),
+          Text('记录于 ${fmtDate(fromMs(p.created))}', style: Theme.of(context).textTheme.bodySmall),
+        ]),
+      ),
+    );
+  }
+}
