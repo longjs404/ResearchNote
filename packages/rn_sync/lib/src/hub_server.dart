@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'remote.dart';
 
-const hubVersion = '1.0.0';
+const hubVersion = '1.2.0';
 
 /// 是否是 Tailscale 分配的地址（100.64.0.0/10 或 fd7a:115c:a1e0::/48）。
 bool isTailscaleAddress(InternetAddress a) {
@@ -75,11 +75,20 @@ class HubServer {
     this.allowAny = false,
     this.log,
     this.maxBodyBytes = 200 * 1024 * 1024,
+    this.extra,
   });
 
   final RemoteStore store;
-  final String token;
+
+  /// 令牌（管理页可以重置，不用重启）。
+  String token;
   final int port;
+
+  /// 额外的请求处理（Hub 的管理页）：返回 true 表示已处理。在来源地址检查之后、令牌检查之前调用。
+  final Future<bool> Function(HttpRequest req)? extra;
+
+  /// 最近访问过的地址 → （最后时间，请求数）。
+  final Map<String, (DateTime, int)> clients = {};
 
   /// 允许局域网地址（同一 Wi-Fi 下直连）。
   final bool allowLan;
@@ -119,6 +128,9 @@ class HubServer {
     log?.call('Hub 已停止');
   }
 
+  /// 本机地址（127.0.0.1、::1，或 IPv4 映射的回环）。
+  static bool isLoopback(InternetAddress a) => _isLoopback(a);
+
   bool _allowed(InternetAddress a) =>
       allowAny || _isLoopback(a) || isTailscaleAddress(a) || (allowLan && isLanAddress(a));
 
@@ -134,6 +146,12 @@ class HubServer {
         return;
       }
       final path = req.uri.path;
+      final ex = extra;
+      if (ex != null && await ex(req)) return;
+      if (remote != null && path.startsWith('/rn/v1/') && path != '/rn/v1/ping') {
+        final c = clients[remote.address];
+        clients[remote.address] = (DateTime.now(), (c?.$2 ?? 0) + 1);
+      }
       if (path == '/rn/v1/ping') {
         await _json(res, 200, {'app': 'researchnote-hub', 'version': hubVersion});
         return;
@@ -199,6 +217,8 @@ class HubServer {
       } catch (_) {}
     }
   }
+
+  static Future<void> json(HttpResponse res, int status, Object body) => _json(res, status, body);
 
   static Future<void> _json(HttpResponse res, int status, Object body) async {
     res.statusCode = status;

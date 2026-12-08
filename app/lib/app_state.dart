@@ -16,6 +16,7 @@ import 'core/store.dart';
 import 'services/app_lock.dart';
 import 'services/audio.dart';
 import 'services/backup.dart';
+import 'services/calendar_sync.dart';
 import 'services/home_widget_sync.dart';
 import 'services/hub_controller.dart';
 import 'services/native.dart';
@@ -50,6 +51,7 @@ class AppState extends ChangeNotifier {
     required this.reminders,
     required this.backup,
     required this.lock,
+    required this.calendar,
   }) {
     _sub = store.changes.listen(_onChange);
     sync.addListener(_onSync);
@@ -135,6 +137,7 @@ class AppState extends ChangeNotifier {
       reminders: ReminderService(settings),
       backup: backup,
       lock: AppLock(settings),
+      calendar: CalendarSync(settings, native),
     );
     return state;
   }
@@ -158,6 +161,7 @@ class AppState extends ChangeNotifier {
   final ReminderService reminders;
   final AutoBackup backup;
   final AppLock lock;
+  final CalendarSync calendar;
 
   late final StreamSubscription<StoreChange> _sub;
 
@@ -193,6 +197,7 @@ class AppState extends ChangeNotifier {
     _derivedTimer = Timer(const Duration(seconds: 4), () {
       unawaited(reminders.reschedule(notes).catchError((_) {}));
       unawaited(updateHomeWidget(notes));
+      unawaited(calendar.sync(notes, meetingReminder: reminders.config.meetingMinutes).catchError((_) => ''));
     });
     _semanticTimer?.cancel();
     _semanticTimer = Timer(const Duration(seconds: 90), () => unawaited(_updateSemantic()));
@@ -228,6 +233,7 @@ class AppState extends ChangeNotifier {
     unawaited(native.setSecure(lock.enabled && lock.secure));
     unawaited(reminders.reschedule(notes).catchError((_) {}));
     unawaited(updateHomeWidget(notes));
+    unawaited(calendar.sync(notes, meetingReminder: reminders.config.meetingMinutes).catchError((_) => ''));
     unawaited(backup.runIfDue());
     unawaited(recorder.transcribePending().catchError((_) {}));
     _semanticTimer = Timer(const Duration(seconds: 20), () => unawaited(_updateSemantic()));

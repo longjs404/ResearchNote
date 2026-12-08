@@ -136,6 +136,7 @@ PeriodReport buildReport(
   DateTime from,
   DateTime to, {
   Set<String> projectIds = const {},
+  Set<String> personIds = const {},
   String title = '',
 }) {
   final repo = notes.repo;
@@ -146,7 +147,14 @@ PeriodReport buildReport(
     e.id,
     () => {...repo.entryProjects(e.id), if (e.meeting.isNotEmpty) ...repo.meetingProjects(e.meeting)},
   );
-  bool inScope(Entry e) => scope == null || projectsOf(e).any(scope.contains);
+  bool inProjects(Entry e) => scope == null || projectsOf(e).any(scope.contains);
+  bool inPersons(Entry e) =>
+      personIds.isEmpty ||
+      personIds.contains(e.reporter) ||
+      personIds.contains(e.speaker) ||
+      personIds.contains(e.owner) ||
+      repo.entryPersons(e.id).any(personIds.contains);
+  bool inScope(Entry e) => inProjects(e) && inPersons(e);
 
   final entries = repo.entriesBetween(f, t).where((e) => e.kind != Kind.answer).where(inScope).toList();
   final completed = repo.completedBetween(f, t).where(inScope).toList();
@@ -154,6 +162,7 @@ PeriodReport buildReport(
       repo
           .meetings(from: f, to: t.subtract(const Duration(days: 1)), projectIds: projectIds, limit: 5000)
           .where((m) => !m.planned)
+          .where((m) => personIds.isEmpty || repo.attendees(m.id).any(personIds.contains))
           .toList()
         ..sort((a, b) => a.start.compareTo(b.start));
   final me = repo.me()?.id;

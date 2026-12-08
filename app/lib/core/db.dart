@@ -15,8 +15,9 @@ class AppDatabase {
   final Database raw;
   final bool inMemory;
 
-  /// 投影的版本：改了投影规则就加一，启动时自动从 ops 重建。
-  static const projectionVersion = 2;
+  /// 投影的版本：改了投影规则或加了字段就加一，启动时自动从 ops 重建。
+  /// 3：1.2 加了汇报人、汇报栏目、会议系列、开始日期——老版本收到这些字段时没有列可写，升级后重建才补得上。
+  static const projectionVersion = 3;
 
   static const _base = '''
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);

@@ -8,6 +8,13 @@ const _system =
     '只依据提供的材料回答，不编造材料里没有的事实；材料里没有的就说没有。用简洁的中文，条理清楚。';
 
 /// 把记录整理成给大模型看的文字（带编号、类型、说话人、状态）。
+String _boxName(Notes notes, Entry e) {
+  if (e.meeting.isEmpty || e.section.isEmpty) return '';
+  final m = notes.repo.meeting(e.meeting);
+  final box = m?.reportBoxes.where((b) => b.id == e.section).firstOrNull;
+  return box == null ? '' : '·${box.name}';
+}
+
 String formatEntries(Notes notes, List<Entry> entries, {bool includeIdeas = true, bool withIds = false}) {
   entries = notes.aiFilter(entries); // 设了“不发给 AI”的记录、人物、项目、会议一律不发
   final persons = {for (final p in notes.repo.persons()) p.id: p.name};
@@ -19,6 +26,7 @@ String formatEntries(Notes notes, List<Entry> entries, {bool includeIdeas = true
     i++;
     final who = e.speaker.isNotEmpty ? '${persons[e.speaker] ?? '?'}：' : '';
     final meta = <String>[
+      if (e.reporter.isNotEmpty) '${persons[e.reporter] ?? '?'}汇报${_boxName(notes, e)}',
       e.kind.label,
       if (statusDefs.containsKey(e.kind) && e.kind != Kind.idea) e.statusText,
       if (e.owner.isNotEmpty) '负责人 ${persons[e.owner] ?? '?'}',
@@ -292,9 +300,20 @@ const reportStyles = <String, String>{
   '阶段总结': '中文阶段总结（例如博士阶段或博后阶段结束时）：回顾这一阶段的主线、关键转折和决定、成果、经验教训、带到下一阶段的事',
   '基金进展报告': '基金项目进展报告：研究工作进展、取得的阶段性成果、存在的问题与调整、下一步工作计划；语言正式、具体',
   '导师汇报': '给导师的简短汇报：这段时间做了什么、结果如何、遇到什么问题、需要导师决定什么、下一步',
+  '年度考核述职':
+      '中文年度考核述职材料（研究所、高校的年度考核表）：本年度主要工作、科研产出（论文、项目、成果节点）、指导学生、'
+      '合作与学术服务、存在的不足、下一年工作打算；条目清楚，便于直接填表',
+  '课题组周报': '课题组周报：每人一两句进展（按人列出）、本周关键决定、待解决的问题和需要谁帮忙、下周安排；简洁，适合发到群里',
+  '学生评价素材':
+      '对某位学生的客观评价素材（用于中期考核意见、推荐信、评奖）：研究主线和进展、能力表现（独立性、执行力、表达、合作）、'
+      '具体事例（引用素材里的事）、可以改进的地方；只写素材支持的内容',
   'English progress report':
       'An English annual progress report for a postdoc/PhD review: summary, achievements, key decisions, '
       'collaborations, challenges, plans for next year. Formal but plain English.',
+  'Research statement draft':
+      'Material for an English research statement (postdoc or faculty applications): the research questions pursued, '
+      'key results and methods, how the work fits together, and a forward-looking research plan grounded in the notes. '
+      'Plain, confident academic English.',
 };
 
 List<ChatMsg> reportPrompt(String material, String style) => [

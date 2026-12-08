@@ -81,6 +81,9 @@ const specs = <String, EntitySpec>{
     'status': FT.text, // planned 计划中 / live 进行中 / done 已结束
     'template': FT.text,
     'noai': FT.bool,
+    'reporters': FT.json, // 按顺序汇报的人（人物 ID）
+    'report_boxes': FT.json, // 每人汇报下的小框：进展、问题讨论、疑惑……
+    'series': FT.text, // 所属的会议系列（每周组会等）
     'created': FT.int,
     'deleted': FT.bool,
   }),
@@ -104,6 +107,8 @@ const specs = <String, EntitySpec>{
     'created': FT.int,
     'tags': FT.text,
     'origin': FT.text,
+    'reporter': FT.text, // 记下这条时正在汇报的人（按人汇报的会议）
+    'start': FT.text, // 计划开始日期 yyyy-MM-dd（甘特图用）
     'audio': FT.text, // 记下这条时正在录的录音（recording ID）
     'audio_ms': FT.int, // 在录音里的位置（毫秒）
     'supersedes': FT.text, // 调整后的决定 → 被它取代的旧决定
@@ -174,6 +179,7 @@ abstract final class Rel {
   static const agenda = 'agenda'; // 会议 → 带入议程的问题
   static const member = 'member'; // 人物 → 项目（参与成员）
   static const paper = 'paper'; // 记录/会议 → 文献
+  static const from = 'from'; // 记录 → 记录：由哪条转来（问题 → 决定 → 行动 → 成果）
 }
 
 String linkId(String src, String rel, String dst) => '$src|$rel|$dst';
@@ -249,8 +255,37 @@ List<String> openStatuses(Kind k) => [
     if (d.open) d.key,
 ];
 
-const projectKinds = {'area': '研究方向', 'project': '项目', 'sub': '子课题'};
+const projectKinds = {'area': '研究方向', 'project': '项目', 'sub': '子课题', 'paper': '论文'};
 const projectStatuses = {'active': '进行中', 'paused': '暂停', 'done': '已结题'};
+
+/// 论文（写作中的稿件）的进度：构思 → 写作 → 投稿 → 审稿 → 修改 → 录用 → 发表。
+const manuscriptStatuses = {
+  'idea': '构思',
+  'writing': '写作中',
+  'internal': '内部修改',
+  'submitted': '已投稿',
+  'review': '审稿中',
+  'revision': '返修',
+  'accepted': '已录用',
+  'published': '已发表',
+  'dropped': '放弃',
+};
+
+/// 项目状态的文字（论文用写作进度）。
+String projectStatusLabel(String kind, String status) =>
+    (kind == 'paper' ? manuscriptStatuses[status] : projectStatuses[status]) ?? projectStatuses[status] ?? status;
+
+/// 某类课题可选的状态。
+Map<String, String> statusesForProjectKind(String kind) => kind == 'paper' ? manuscriptStatuses : projectStatuses;
+
+/// 按人汇报时每人名下的默认小框。
+const defaultReportBoxes = [
+  Section('rb_progress', '进展'),
+  Section('rb_problem', '问题讨论'),
+  Section('rb_doubt', '疑惑'),
+  Section('rb_advice', '建议'),
+  Section('rb_next', '下一步'),
+];
 
 /// 列表展示用的颜色（人物头像、项目标签）。
 const palette = [
@@ -302,6 +337,8 @@ class Project extends EntityRow {
   bool get noai => asBool(raw['noai']);
 
   String get kindLabel => projectKinds[kind] ?? kind;
+  String get statusLabel => projectStatusLabel(kind, status);
+  bool get isManuscript => kind == 'paper';
 
   List<String> get aliasList => splitList(aliases);
 }
@@ -387,6 +424,29 @@ class Meeting extends EntityRow {
   }
 
   String get displayTitle => title.isNotEmpty ? title : '${mtype.isEmpty ? '会议' : mtype} ${fmtDate(startTime)}';
+
+  String get series => asStr(raw['series']);
+
+  /// 按顺序汇报的人。
+  List<String> get reporters {
+    final v = raw['reporters'];
+    final list = v is String && v.isNotEmpty ? asList(_tryJson(v)) : const [];
+    return [
+      for (final e in list)
+        if (asStr(e).isNotEmpty) asStr(e),
+    ];
+  }
+
+  /// 每人汇报下的小框（没设就用默认的进展、问题讨论、疑惑、建议、下一步）。
+  List<Section> get reportBoxes {
+    final v = raw['report_boxes'];
+    final list = v is String && v.isNotEmpty ? asList(_tryJson(v)) : const [];
+    final out = [
+      for (final e in list)
+        if (e is Map && asStr(e['id']).isNotEmpty) Section(asStr(e['id']), asStr(e['name'])),
+    ];
+    return out.isEmpty ? defaultReportBoxes : out;
+  }
 }
 
 class Entry extends EntityRow {
@@ -417,6 +477,8 @@ class Entry extends EntityRow {
   bool get deleted => asBool(raw['deleted']);
   String get audio => asStr(raw['audio']);
   int get audioMs => asInt(raw['audio_ms']);
+  String get reporter => asStr(raw['reporter']);
+  String get start => asStr(raw['start']);
   String get supersedes => asStr(raw['supersedes']);
   bool get noai => asBool(raw['noai']);
   String get en => asStr(raw['en']);

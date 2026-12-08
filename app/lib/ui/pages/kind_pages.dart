@@ -13,7 +13,10 @@ import 'person_page.dart';
 
 /// 临时提问区：待问 → 已问待答 → 已解决。可按人分组，下次见到谁就看谁的。
 class QuestionsPage extends StatefulWidget {
-  const QuestionsPage({super.key});
+  const QuestionsPage({super.key, this.embedded = false});
+
+  /// 放在“事项”页的标签里时不显示自己的标题栏。
+  final bool embedded;
 
   @override
   State<QuestionsPage> createState() => _QuestionsPageState();
@@ -57,18 +60,14 @@ class _QuestionsPageState extends State<QuestionsPage> {
     } else {
       children.addAll(list.map((e) => EntryTile(e, dense: true)));
     }
+    final groupToggle = IconButton(
+      tooltip: _byPerson ? '不分组' : '按人分组',
+      icon: Icon(_byPerson ? Icons.view_list : Icons.people_outline),
+      onPressed: () => setState(() => _byPerson = !_byPerson),
+    );
+    if (widget.embedded) children.insert(0, Align(alignment: Alignment.centerRight, child: groupToggle));
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('问题'),
-        actions: [
-          IconButton(
-            tooltip: _byPerson ? '不分组' : '按人分组',
-            icon: Icon(_byPerson ? Icons.view_list : Icons.people_outline),
-            onPressed: () => setState(() => _byPerson = !_byPerson),
-          ),
-          const SyncBadge(),
-        ],
-      ),
+      appBar: widget.embedded ? null : AppBar(title: const Text('问题'), actions: [groupToggle, const SyncBadge()]),
       floatingActionButton: FloatingActionButton(
         tooltip: '记问题',
         onPressed: () => quickCapture(context, kind: Kind.question),
@@ -107,7 +106,10 @@ class _QuestionsPageState extends State<QuestionsPage> {
 
 /// 个人想法区：只放自己的想法，不与别人的发言和会议决定混在一起。
 class IdeasPage extends StatefulWidget {
-  const IdeasPage({super.key});
+  const IdeasPage({super.key, this.embedded = false});
+
+  /// 放在“事项”页的标签里时不显示自己的标题栏。
+  final bool embedded;
 
   @override
   State<IdeasPage> createState() => _IdeasPageState();
@@ -122,7 +124,7 @@ class _IdeasPageState extends State<IdeasPage> {
     final all = app.repo.entries(const EntryFilter(kinds: {Kind.idea}, limit: 3000));
     final list = _status == null ? all : all.where((e) => e.status == _status).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('我的想法'), actions: const [SyncBadge()]),
+      appBar: widget.embedded ? null : AppBar(title: const Text('我的想法'), actions: const [SyncBadge()]),
       floatingActionButton: FloatingActionButton(onPressed: () => quickCapture(context), child: const Icon(Icons.add)),
       body: MaxWidth(
         child: Column(
@@ -163,10 +165,13 @@ class _IdeasPageState extends State<IdeasPage> {
 
 /// 行动：负责人、截止日、完成状态。
 class ActionsPage extends StatefulWidget {
-  const ActionsPage({super.key, this.waiting = false});
+  const ActionsPage({super.key, this.waiting = false, this.embedded = false});
 
   /// 打开时直接看“等别人做的事”。
   final bool waiting;
+
+  /// 放在“事项”页的标签里时不显示自己的标题栏。
+  final bool embedded;
 
   @override
   State<ActionsPage> createState() => _ActionsPageState();
@@ -210,7 +215,7 @@ class _ActionsPageState extends State<ActionsPage> {
         list = app.repo.entries(const EntryFilter(kinds: {Kind.action}, statuses: {'done', 'cancelled'}, limit: 1000));
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('行动'), actions: const [SyncBadge()]),
+      appBar: widget.embedded ? null : AppBar(title: const Text('行动'), actions: const [SyncBadge()]),
       floatingActionButton: FloatingActionButton(
         onPressed: () => quickCapture(context, kind: Kind.action),
         child: const Icon(Icons.add),
@@ -281,14 +286,17 @@ class _ActionsPageState extends State<ActionsPage> {
 
 /// 决定：保留理由，可按项目查看（项目页里有决策日志）。
 class DecisionsPage extends StatelessWidget {
-  const DecisionsPage({super.key});
+  const DecisionsPage({super.key, this.embedded = false});
+
+  /// 放在“事项”页的标签里时不显示自己的标题栏。
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
     final app = appOf(context);
     final list = app.repo.entries(const EntryFilter(kinds: {Kind.decision}, limit: 3000));
     return Scaffold(
-      appBar: AppBar(title: const Text('决定'), actions: const [SyncBadge()]),
+      appBar: embedded ? null : AppBar(title: const Text('决定'), actions: const [SyncBadge()]),
       body: MaxWidth(
         child: list.isEmpty
             ? const EmptyHint('还没有决定。会上把“决定”单独标出来，并写下理由，以后才知道当初为什么这么定。', icon: Icons.gavel)
@@ -300,7 +308,10 @@ class DecisionsPage extends StatelessWidget {
 
 /// 成果与里程碑：论文投稿和录用、基金、开题、中期、答辩……写年度总结、学生培养档案时一目了然。
 class MilestonesPage extends StatelessWidget {
-  const MilestonesPage({super.key});
+  const MilestonesPage({super.key, this.embedded = false});
+
+  /// 放在“事项”页的标签里时不显示自己的标题栏。
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
@@ -314,7 +325,7 @@ class MilestonesPage extends StatelessWidget {
       byYear.putIfAbsent(fromMs(e.doneAt == 0 ? e.created : e.doneAt).year, () => []).add(e);
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('成果与里程碑'), actions: const [SyncBadge()]),
+      appBar: embedded ? null : AppBar(title: const Text('成果与里程碑'), actions: const [SyncBadge()]),
       floatingActionButton: FloatingActionButton(
         tooltip: '记一个成果或节点',
         onPressed: () => quickCapture(context, kind: Kind.milestone),

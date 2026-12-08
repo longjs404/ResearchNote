@@ -2,7 +2,7 @@ name: researchnote
 description: "ResearchNote 科研会议笔记本：会议速记、人物档案、课题层级、待问问题，手机与电脑同步"
 publish_to: 'none'
 
-version: 1.1.0
+version: 1.2.0
 
 environment:
   sdk: ^3.14.0

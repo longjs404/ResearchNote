@@ -14,12 +14,17 @@ import '../widgets/entry_tile.dart';
 import '../widgets/pickers.dart';
 import 'meeting_page.dart';
 import 'new_meeting_page.dart';
+import 'review_page.dart';
+import 'wrapup_page.dart';
 
-Future<void> openPerson(BuildContext context, String id, {int tab = 0}) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) => PersonPage(personId: id, initialTab: tab),
-  ),
-);
+Future<void> openPerson(BuildContext context, String id, {int tab = 0}) {
+  appOf(context, listen: false).settings.touchRecent('person:$id');
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => PersonPage(personId: id, initialTab: tab),
+    ),
+  );
+}
 
 Future<void> openPersonEditor(BuildContext context, String id) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PersonEditPage(personId: id)));
@@ -74,6 +79,12 @@ class PersonPage extends StatelessWidget {
                     if (context.mounted) toast(context, p.noai ? '已允许' : '与 TA 有关的记录都不会发给大模型');
                   case 'history':
                     await showEntityHistory(context, ET.person, p.id);
+                  case 'review':
+                    await Navigator.of(context)
+                        .push(MaterialPageRoute<void>(builder: (_) => ReviewPage(persons: {p.id})));
+                  case 'reports':
+                    await Navigator.of(context)
+                        .push(MaterialPageRoute<void>(builder: (_) => ReportsPage(personId: p.id)));
                   case 'export':
                     await Clipboard.setData(ClipboardData(text: app.exporter.person(p.id)));
                     if (context.mounted) toast(context, '已复制 TA 的档案和相关记录（Markdown）');
@@ -94,6 +105,8 @@ class PersonPage extends StatelessWidget {
                 PopupMenuItem(value: 'archive', child: Text(p.archived ? '取消归档' : '归档（离组、不常联系）')),
                 if (!p.isMe) const PopupMenuItem(value: 'merge', child: Text('合并到另一个人物（同一个人建了两份）')),
                 PopupMenuItem(value: 'noai', child: Text(p.noai ? '允许与 TA 有关的记录发给 AI' : '与 TA 有关的记录不发给 AI')),
+                const PopupMenuItem(value: 'reports', child: Text('汇报记录（组会上按人记下的）')),
+                const PopupMenuItem(value: 'review', child: Text('与 TA 有关的回顾（阶段总结、学生评价素材）')),
                 const PopupMenuItem(value: 'history', child: Text('档案改动记录')),
                 const PopupMenuItem(value: 'export', child: Text('复制为 Markdown')),
                 if (!p.isMe) const PopupMenuItem(value: 'delete', child: Text('删除')),
@@ -203,6 +216,7 @@ class _Profile extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           if (!p.isMe) _Commitments(person: p),
+          _Reports(person: p),
           _Mentoring(person: p),
           Card(
             child: Column(
@@ -653,6 +667,52 @@ class _Mentoring extends StatelessWidget {
                 ),
                 onTap: () => openEntry(context, e.id),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 汇报记录：组会上按人汇报记下的进展、问题、疑惑……有就显示次数、最近一次和“上次说的下一步”。
+class _Reports extends StatelessWidget {
+  const _Reports({required this.person});
+
+  final Person person;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = appOf(context);
+    final list = app.repo.reportsOf(person.id, limit: 500);
+    if (list.isEmpty) return const SizedBox.shrink();
+    final meetings = {for (final e in list) e.meeting}..remove('');
+    final last = app.repo.lastReport(person.id);
+    final nextSteps = last == null ? const <Entry>[] : last.$2.where((e) => e.section == 'rb_next').toList();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.co_present_outlined),
+              title: const Text('汇报记录'),
+              subtitle: Text(
+                '${meetings.length} 次会议上汇报过 · ${list.length} 条'
+                '${last == null ? '' : ' · 最近 ${fmtDate(last.$1.startTime)}'}',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () =>
+                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReportsPage(personId: person.id))),
+            ),
+            if (nextSteps.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
+                child: Text('上次说的下一步', style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.outline)),
+              ),
+              for (final e in nextSteps.take(5)) EntryTile(e, dense: true, showContext: false),
+            ],
           ],
         ),
       ),

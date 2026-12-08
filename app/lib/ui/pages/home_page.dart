@@ -9,12 +9,15 @@ import '../entry_page.dart';
 import '../widgets/audio_ui.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/sync_badge.dart';
+import 'daily_page.dart';
 import 'inbox_page.dart';
+import 'items_page.dart';
 import 'kind_pages.dart';
 import 'meeting_page.dart';
 import 'new_meeting_page.dart';
 import 'person_page.dart';
 import 'search_page.dart';
+import 'series_page.dart';
 
 /// 首页：手机上优先“继续当前会议、记想法、记问题”；下面是今天的行动、待问问题、收件箱和最近的会。
 class HomePage extends StatelessWidget {
@@ -46,6 +49,14 @@ class HomePage extends StatelessWidget {
     final dormant = repo.dormantIdeas();
     // 每天换一个沉睡的想法给你看看
     final dormantPick = dormant.isEmpty ? null : dormant[now.difference(DateTime(2026)).inDays % dormant.length];
+    // 会议系列里还没排下一次的
+    final unplanned = app.notes
+        .meetingSeries()
+        .where((s) => !repo.seriesMeetings(s.id).any((m) => m.planned && m.startTime.isAfter(now)))
+        .toList();
+    final todayNote = repo.dailyNote(now);
+    void items(int tab) =>
+        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ItemsPage(initialTab: tab)));
 
     // 待问问题按人分组
     final byPerson = <String, int>{};
@@ -101,7 +112,10 @@ class HomePage extends StatelessWidget {
                 child: ListTile(
                   leading: const Icon(Icons.event),
                   title: Text(m.displayTitle),
-                  subtitle: Text('${fmtShort(m.startTime)} · 计划中 · 点开看会前简报'),
+                  subtitle: Text(
+                    '${fmtShort(m.startTime)} · 计划中'
+                    '${m.reporters.isEmpty ? ' · 点开看会前简报' : ' · 汇报：${m.reporters.map(lk.personName).join('、')}'}',
+                  ),
                   trailing: TextButton(onPressed: () => app.notes.startPlannedMeeting(m.id), child: const Text('开始')),
                   onTap: () => openMeeting(context, m.id),
                 ),
@@ -127,6 +141,11 @@ class HomePage extends StatelessWidget {
                   onTap: () => quickCapture(context, kind: Kind.action),
                 ),
                 _QuickButton(icon: Icons.mic_none, label: '说一句', onTap: () => voiceMemo(context)),
+                _QuickButton(
+                  icon: todayNote == null ? Icons.edit_calendar_outlined : Icons.event_note,
+                  label: todayNote == null ? '写日志' : '今天日志',
+                  onTap: () => openDaily(context),
+                ),
                 _QuickButton(icon: Icons.document_scanner_outlined, label: '拍照识别', onTap: () => capturePhoto(context)),
                 _QuickButton(
                   icon: Icons.groups_outlined,
@@ -136,6 +155,22 @@ class HomePage extends StatelessWidget {
                 ),
               ],
             ),
+            for (final s in unplanned.take(2))
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.event_repeat),
+                  title: Text('“${s.name}”还没排下一次'),
+                  subtitle: Text('${s.describe}${s.rotation.isEmpty ? '' : ' · 按轮值表排好汇报人'}'),
+                  trailing: TextButton(
+                    onPressed: () {
+                      final ids = app.notes.planSeries(s.id, count: 4);
+                      toast(context, '已排好 ${ids.length} 次');
+                    },
+                    child: const Text('排好 4 次'),
+                  ),
+                  onTap: () => openSeriesList(context),
+                ),
+              ),
             if (inboxCount > 0)
               Card(
                 child: ListTile(
@@ -187,11 +222,7 @@ class HomePage extends StatelessWidget {
               ),
             SectionHeader(
               '我的行动（${actions.length}）',
-              trailing: TextButton(
-                onPressed: () =>
-                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ActionsPage())),
-                child: const Text('全部'),
-              ),
+              trailing: TextButton(onPressed: () => items(2), child: const Text('全部')),
             ),
             if (actions.isEmpty)
               const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('没有未完成的行动。'))
@@ -224,11 +255,7 @@ class HomePage extends StatelessWidget {
               ),
             SectionHeader(
               '待问的问题（${questions.length}）',
-              trailing: TextButton(
-                onPressed: () =>
-                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const QuestionsPage())),
-                child: const Text('全部'),
-              ),
+              trailing: TextButton(onPressed: () => items(0), child: const Text('全部')),
             ),
             if (questions.isEmpty)
               const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('没有待问的问题。想到要问谁的，点“记问题”，写 @名字。'))
@@ -248,8 +275,7 @@ class HomePage extends StatelessWidget {
                     ActionChip(
                       avatar: const Icon(Icons.help_outline, size: 18),
                       label: Text('没指定人  $noPerson'),
-                      onPressed: () =>
-                          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const QuestionsPage())),
+                      onPressed: () => items(0),
                     ),
                 ],
               ),
@@ -287,11 +313,7 @@ class HomePage extends StatelessWidget {
             if (ideas.isNotEmpty) ...[
               SectionHeader(
                 '最近的想法',
-                trailing: TextButton(
-                  onPressed: () =>
-                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const IdeasPage())),
-                  child: const Text('全部'),
-                ),
+                trailing: TextButton(onPressed: () => items(1), child: const Text('全部')),
               ),
               Card(child: Column(children: [for (final e in ideas) EntryTile(e, dense: true)])),
             ],

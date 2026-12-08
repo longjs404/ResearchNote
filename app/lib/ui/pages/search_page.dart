@@ -223,7 +223,10 @@ class _SearchPageState extends State<SearchPage> {
                   ),
                 ),
               ),
-            if (!active) const EmptyHint('输入关键词，或选类型、人物、项目、日期组合筛选。\n例如：选项目 + 问题 + 只看未解决。', icon: Icons.search),
+            if (!active) ...[
+              _Recent(),
+              const EmptyHint('输入关键词，或选类型、人物、项目、日期组合筛选。\n例如：选项目 + 问题 + 只看未解决。', icon: Icons.search),
+            ],
             if (persons.isNotEmpty) ...[
               const SectionHeader('人物'),
               for (final p in persons.take(8))
@@ -333,5 +336,67 @@ class _SearchPageState extends State<SearchPage> {
       return;
     }
     runAi(context, title: '问笔记', build: () => askPrompt(app.notes, question, list.take(40).toList()));
+  }
+}
+
+/// 最近打开的记录、会议、人物、课题（本机）。
+class _Recent extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final app = appOf(context);
+    final repo = app.repo;
+    final tiles = <Widget>[];
+    for (final key in app.settings.recent) {
+      final i = key.indexOf(':');
+      if (i < 0) continue;
+      final (type, id) = (key.substring(0, i), key.substring(i + 1));
+      switch (type) {
+        case 'entry':
+          final e = repo.entry(id);
+          if (e != null && !e.deleted) tiles.add(EntryTile(e, dense: true));
+        case 'meeting':
+          final m = repo.meeting(id);
+          if (m != null) {
+            tiles.add(
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.groups_outlined),
+                title: Text(m.displayTitle),
+                subtitle: Text('${m.mtype} · ${fmtShort(m.startTime)}'),
+                onTap: () => openMeeting(context, m.id),
+              ),
+            );
+          }
+        case 'person':
+          final p = repo.person(id);
+          if (p != null) {
+            tiles.add(
+              ListTile(
+                dense: true,
+                leading: PersonAvatar(p, size: 28),
+                title: Text(p.name),
+                subtitle: Text(p.subtitle.isEmpty ? '人物' : p.subtitle),
+                onTap: () => openPerson(context, p.id),
+              ),
+            );
+          }
+        case 'project':
+          final p = repo.project(id);
+          if (p != null) {
+            tiles.add(
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.account_tree_outlined),
+                title: Text(p.name),
+                subtitle: Text('${p.kindLabel} · ${p.statusLabel}'),
+                onTap: () => openProject(context, p.id),
+              ),
+            );
+          }
+      }
+      if (tiles.length >= 12) break;
+    }
+    if (tiles.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const SectionHeader('最近打开'), ...tiles]);
   }
 }

@@ -34,8 +34,9 @@ class Notes {
     String parent = '',
     String aliases = '',
     String description = '',
-    String status = 'active',
+    String status = '',
   }) {
+    if (status.isEmpty) status = kind == 'paper' ? 'writing' : 'active';
     final siblings = repo.projects().where((p) => p.parent == parent).toList();
     final sort = siblings.isEmpty ? 1.0 : siblings.map((p) => p.sort).reduce((a, b) => a > b ? a : b) + 1;
     return store.create(ET.project, {
@@ -325,6 +326,174 @@ class Notes {
       store.create(ET.view, {'name': name.trim(), 'query': filter.toJson(), 'sort': _now.toDouble()});
 
   void deleteView(String id) => store.delete(ET.view, id);
+
+  // ───────────────────────── 按人汇报 ─────────────────────────
+
+  /// 设置汇报顺序。
+  void setReporters(String meetingId, List<String> personIds) =>
+      store.update(ET.meeting, meetingId, {'reporters': personIds.toSet().toList()});
+
+  /// 加一位汇报人（已在名单里就不动），同时加为参会人。
+  void addReporter(String meetingId, String personId) {
+    final m = repo.meeting(meetingId);
+    if (m == null || personId.isEmpty) return;
+    store.db.tx(() {
+      if (!m.reporters.contains(personId)) setReporters(meetingId, [...m.reporters, personId]);
+      if (!repo.attendees(meetingId).contains(personId)) store.setLink(meetingId, Rel.attendee, personId);
+    });
+  }
+
+  void setReportBoxes(String meetingId, List<Section> boxes) => store.update(ET.meeting, meetingId, {
+    'report_boxes': [for (final b in boxes) b.toJson()],
+  });
+
+  /// 下一位汇报人：名单里排在 [current] 后面的；名单走完了就从还没汇报的参会人里取。
+  String? nextReporter(String meetingId, String current) {
+    final m = repo.meeting(meetingId);
+    if (m == null) return null;
+    final list = m.reporters;
+    final i = list.indexOf(current);
+    if (i >= 0 && i + 1 < list.length) return list[i + 1];
+    final reported = {...list, for (final e in repo.entriesOfMeeting(meetingId)) e.reporter};
+    final me = repo.me()?.id;
+    return repo.attendees(meetingId).where((p) => p != me && !reported.contains(p)).firstOrNull;
+  }
+
+  // ───────────────────────── 由…转来 ─────────────────────────
+
+  /// 从一条记录转出新的一条（问题 → 决定、决定 → 行动、想法 → 行动、行动 → 成果……），人物和项目沿用，并互相链接。
+  String derive(
+    String sourceId,
+    Kind kind,
+    String body, {
+    String meeting = '',
+    String owner = '',
+    String due = '',
+    String rationale = '',
+  }) {
+    final src = repo.entry(sourceId);
+    late String id;
+    store.db.tx(() {
+      id = addEntry(
+        kind: kind,
+        body: body,
+        meeting: meeting,
+        owner: owner,
+        due: due,
+        rationale: rationale,
+        persons: src == null ? const {} : repo.entryPersons(sourceId).toSet(),
+        projects: src == null ? const {} : repo.entryProjects(sourceId).toSet(),
+        filed: true,
+      );
+      store.setLink(id, Rel.from, sourceId);
+    });
+    return id;
+  }
+
+  // ───────────────────────── 每日日志 ─────────────────────────
+
+  static String dailyId(DateTime d) => 'day-${fmtDate(d)}';
+
+  /// 写某天的日志（每天一条，两台设备写的是同一条；同时改了会保留两个版本）。
+  void setDailyNote(DateTime day, String text) {
+    final id = dailyId(day);
+    final old = repo.entry(id);
+    if (old != null) {
+      if (old.deleted) store.update(ET.entry, id, {'deleted': false});
+      updateBody(id, text);
+      return;
+    }
+    final now = store.clock.now();
+    final isToday = fmtDate(day) == fmtDate(now);
+    store.create(ET.entry, {
+      'kind': Kind.note.name,
+      'body': text,
+      'tags': '日志',
+      'filed': true,
+      'origin': 'daily',
+      'status': '',
+      'sort': 0.0,
+      'created': isToday ? _now : DateTime(day.year, day.month, day.day, 21).millisecondsSinceEpoch,
+    }, id: id);
+  }
+
+  // ───────────────────────── 会议系列与汇报轮值 ─────────────────────────
+
+  List<MeetingSeries> meetingSeries() => [
+    for (final e in asList(store.setting('meeting_series')))
+      if (e is Map) MeetingSeries.fromJson(asMap(e)),
+  ];
+
+  void saveSeries(MeetingSeries s) {
+    final list = [
+      for (final x in meetingSeries())
+        if (x.id != s.id) x,
+      s,
+    ];
+    store.setSetting('meeting_series', [for (final x in list) x.toJson()]);
+  }
+
+  void deleteSeries(String id) => store.setSetting('meeting_series', [
+    for (final x in meetingSeries())
+      if (x.id != id) x.toJson(),
+  ]);
+
+  MeetingSeries? seriesById(String id) => meetingSeries().where((s) => s.id == id).firstOrNull;
+
+  /// 系列里接下来要汇报的人：接着上一次会议最后一位汇报人往下轮。
+  List<String> nextPresenters(MeetingSeries s, {List<String> previous = const []}) {
+    final r = s.rotation;
+    if (r.isEmpty) return const [];
+    final k = s.perMeeting <= 0 ? r.length : (s.perMeeting > r.length ? r.length : s.perMeeting);
+    var start = 0;
+    for (var i = previous.length - 1; i >= 0; i--) {
+      final idx = r.indexOf(previous[i]);
+      if (idx >= 0) {
+        start = (idx + 1) % r.length;
+        break;
+      }
+    }
+    return [for (var j = 0; j < k; j++) r[(start + j) % r.length]];
+  }
+
+  /// 按系列安排接下来 [count] 次会议（已经排好的不重复），汇报人按轮值表排。返回新建的会议 ID。
+  List<String> planSeries(String seriesId, {int count = 4, DateTime? from}) {
+    final s = seriesById(seriesId);
+    if (s == null) return const [];
+    final now = from ?? store.clock.now();
+    final existing = repo.meetings(limit: 5000).where((m) => m.series == seriesId).toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+    final futureDays = {
+      for (final m in existing)
+        if (!m.startTime.isBefore(now)) fmtDate(m.startTime),
+    };
+    var previous = existing.isEmpty ? const <String>[] : existing.last.reporters;
+    final out = <String>[];
+    var t = now;
+    var guard = 0;
+    while (futureDays.length + out.length < count && guard++ < 400) {
+      final next = s.nextAfter(t);
+      t = next.add(const Duration(minutes: 1));
+      if (futureDays.contains(fmtDate(next))) continue;
+      final presenters = nextPresenters(s, previous: previous);
+      late String id;
+      store.db.tx(() {
+        id = createMeeting(
+          title: s.name,
+          mtype: s.mtype,
+          start: next,
+          location: s.location,
+          attendees: {...s.attendees, ...presenters},
+          projects: s.projects.toSet(),
+          planned: true,
+        );
+        store.update(ET.meeting, id, {'series': s.id, if (presenters.isNotEmpty) 'reporters': presenters});
+      });
+      previous = presenters.isEmpty ? previous : presenters;
+      out.add(id);
+    }
+    return out;
+  }
 
   // ───────────────────────── 速记约定写法 ─────────────────────────
 
@@ -683,4 +852,133 @@ String normalizeDoiLoose(String s) {
   d = d.replaceFirst(RegExp(r'^(?:https?://)?(?:dx\.)?doi\.org/', caseSensitive: false), '');
   d = d.replaceFirst(RegExp(r'^doi:\s*', caseSensitive: false), '');
   return d.toLowerCase();
+}
+
+/// 会议系列：每周组会、每两周一对一……固定时间、参会人、项目和汇报轮值表。
+class MeetingSeries {
+  const MeetingSeries({
+    required this.id,
+    required this.name,
+    this.mtype = '组会',
+    this.weekday = 1,
+    this.time = '09:00',
+    this.everyWeeks = 1,
+    this.minutes = 90,
+    this.location = '',
+    this.attendees = const [],
+    this.projects = const [],
+    this.rotation = const [],
+    this.perMeeting = 0,
+    this.anchor = '',
+  });
+
+  final String id;
+  final String name;
+  final String mtype;
+
+  /// 1 = 周一 … 7 = 周日
+  final int weekday;
+  final String time;
+  final int everyWeeks;
+  final int minutes;
+  final String location;
+  final List<String> attendees;
+  final List<String> projects;
+
+  /// 轮流汇报的顺序。
+  final List<String> rotation;
+
+  /// 每次几个人汇报（0 = 全部）。
+  final int perMeeting;
+
+  /// 隔周开会时，从哪一周算起（yyyy-MM-dd）。
+  final String anchor;
+
+  (int, int) get hm {
+    final p = time.split(':');
+    final h = int.tryParse(p.first) ?? 9, m = p.length > 1 ? int.tryParse(p[1]) ?? 0 : 0;
+    return (h.clamp(0, 23), m.clamp(0, 59));
+  }
+
+  String get describe =>
+      '${everyWeeks == 1 ? '每周' : '每 $everyWeeks 周'}${weekdays[(weekday - 1).clamp(0, 6)]} $time'
+      '${rotation.isEmpty ? '' : ' · ${perMeeting <= 0 ? '全员' : '每次 $perMeeting 人'}轮流汇报'}';
+
+  /// [after] 之后的下一次会议时间。
+  DateTime nextAfter(DateTime after) {
+    final (h, m) = hm;
+    var d = DateTime(after.year, after.month, after.day, h, m);
+    while (d.weekday != weekday || !d.isAfter(after) || !_onCycle(d)) {
+      d = DateTime(d.year, d.month, d.day + 1, h, m);
+    }
+    return d;
+  }
+
+  bool _onCycle(DateTime d) {
+    if (everyWeeks <= 1) return true;
+    final a = parseDay(anchor) ?? DateTime(2026, 1, 5);
+    final weeks = DateTime(d.year, d.month, d.day).difference(DateTime(a.year, a.month, a.day)).inDays ~/ 7;
+    return weeks % everyWeeks == 0;
+  }
+
+  Map<String, Object> toJson() => {
+    'id': id,
+    'name': name,
+    'mtype': mtype,
+    'weekday': weekday,
+    'time': time,
+    'every_weeks': everyWeeks,
+    'minutes': minutes,
+    'location': location,
+    'attendees': attendees,
+    'projects': projects,
+    'rotation': rotation,
+    'per_meeting': perMeeting,
+    'anchor': anchor,
+  };
+
+  static MeetingSeries fromJson(Map<String, dynamic> m) => MeetingSeries(
+    id: asStr(m['id']),
+    name: asStr(m['name']),
+    mtype: asStr(m['mtype'], '组会'),
+    weekday: asInt(m['weekday'], 1).clamp(1, 7),
+    time: asStr(m['time'], '09:00'),
+    everyWeeks: asInt(m['every_weeks'], 1).clamp(1, 8),
+    minutes: asInt(m['minutes'], 90),
+    location: asStr(m['location']),
+    attendees: [for (final e in asList(m['attendees'])) asStr(e)],
+    projects: [for (final e in asList(m['projects'])) asStr(e)],
+    rotation: [for (final e in asList(m['rotation'])) asStr(e)],
+    perMeeting: asInt(m['per_meeting']),
+    anchor: asStr(m['anchor']),
+  );
+
+  MeetingSeries copyWith({
+    String? name,
+    String? mtype,
+    int? weekday,
+    String? time,
+    int? everyWeeks,
+    int? minutes,
+    String? location,
+    List<String>? attendees,
+    List<String>? projects,
+    List<String>? rotation,
+    int? perMeeting,
+    String? anchor,
+  }) => MeetingSeries(
+    id: id,
+    name: name ?? this.name,
+    mtype: mtype ?? this.mtype,
+    weekday: weekday ?? this.weekday,
+    time: time ?? this.time,
+    everyWeeks: everyWeeks ?? this.everyWeeks,
+    minutes: minutes ?? this.minutes,
+    location: location ?? this.location,
+    attendees: attendees ?? this.attendees,
+    projects: projects ?? this.projects,
+    rotation: rotation ?? this.rotation,
+    perMeeting: perMeeting ?? this.perMeeting,
+    anchor: anchor ?? this.anchor,
+  );
 }

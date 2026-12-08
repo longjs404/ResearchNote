@@ -8,7 +8,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/export.dart';
 import '../../core/model.dart';
 import '../../core/util.dart';
-import '../../core/ics.dart';
 import '../common.dart';
 import '../widgets/files.dart';
 import 'more_settings.dart';
@@ -73,7 +72,7 @@ class DataSettingsPage extends StatelessWidget {
               leading: const Icon(Icons.event_available_outlined),
               title: const Text('导出日历（.ics）'),
               subtitle: const Text('未完成行动的截止日、成果节点和今后的会议，导入 Outlook、手机日历'),
-              onTap: () => openBytes(context, 'ResearchNote 日程.ics', utf8Bytes(buildIcs(calendarEvents(app.notes)))),
+              onTap: () => exportCalendar(context),
             ),
             ListTile(
               leading: const Icon(Icons.description_outlined),

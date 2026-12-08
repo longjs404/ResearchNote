@@ -1,7 +1,7 @@
 name: researchnote_hub
 description: ResearchNote Hub：在 24 小时开机的电脑上保存同步数据，经 Tailscale 提供给手机和其他电脑，并与阿里云 OSS 互相镜像。
 publish_to: none
-version: 1.0.0
+version: 1.2.0
 
 environment:
   sdk: ^3.14.0

@@ -84,6 +84,34 @@ class Exporter {
     if (onlyIds == null && m.summary.trim().isNotEmpty) {
       b.writeln('## 摘要\n\n${m.summary.trim()}\n');
     }
+    // 按人汇报的部分：每人一节，下面按栏目（进展、问题讨论、疑惑……）
+    final reported = entries.where((e) => e.reporter.isNotEmpty).toList();
+    if (reported.isNotEmpty) {
+      final order = [
+        ...m.reporters,
+        ...{
+          for (final e in reported)
+            if (!m.reporters.contains(e.reporter)) e.reporter,
+        },
+      ];
+      for (final pid in order) {
+        final mine = reported.where((e) => e.reporter == pid).toList();
+        if (mine.isEmpty) continue;
+        b.writeln('## ${_persons[pid] ?? '?'} 汇报\n');
+        for (final box in [...m.reportBoxes, const Section('', '其他')]) {
+          final list = mine
+              .where((e) => box.id.isEmpty ? !m.reportBoxes.any((x) => x.id == e.section) : e.section == box.id)
+              .toList();
+          if (list.isEmpty) continue;
+          b.writeln('### ${box.name}\n');
+          for (final e in list) {
+            b.writeln(_entryLine(e, persons));
+          }
+          b.writeln();
+        }
+      }
+      entries = entries.where((e) => e.reporter.isEmpty).toList();
+    }
     final sections = m.sections;
     final used = <String>{};
     for (final s in sections) {
@@ -98,12 +126,13 @@ class Exporter {
     }
     final rest = entries.where((e) => !used.contains(e.section)).toList();
     if (rest.isNotEmpty) {
-      if (sections.isNotEmpty) b.writeln('## 其他\n');
+      if (sections.isNotEmpty || reported.isNotEmpty) b.writeln('## 其他\n');
       for (final e in rest) {
         b.writeln(_entryLine(e, persons));
       }
       b.writeln();
     }
+    entries = [...reported, ...entries];
     final decisions = entries.where((e) => e.kind == Kind.decision).toList();
     final actions = entries.where((e) => e.kind == Kind.action).toList();
     if (onlyIds != null && (decisions.isNotEmpty || actions.isNotEmpty)) {
@@ -143,8 +172,45 @@ class Exporter {
       return '$who${e.body.trim()}';
     }
 
+    // 按人汇报：每人一节，按栏目列出（行动另外汇总在最后的表里）
+    final reported = entries.where((e) => e.reporter.isNotEmpty && e.kind != Kind.action).toList();
+    if (reported.isNotEmpty) {
+      blocks.add(const DocHeading('汇报'));
+      final order = [
+        ...m.reporters,
+        ...{
+          for (final e in reported)
+            if (!m.reporters.contains(e.reporter)) e.reporter,
+        },
+      ];
+      for (final pid in order) {
+        final mine = reported.where((e) => e.reporter == pid).toList();
+        if (mine.isEmpty) continue;
+        blocks.add(DocHeading(persons[pid] ?? '', level: 2));
+        for (final box in [...m.reportBoxes, const Section('', '其他')]) {
+          final list = mine
+              .where((e) => box.id.isEmpty ? !m.reportBoxes.any((x) => x.id == e.section) : e.section == box.id)
+              .toList();
+          if (list.isEmpty) continue;
+          blocks.add(DocPara(box.name, bold: true));
+          for (final e in list) {
+            blocks.add(
+              DocPara(
+                line(e) + (e.kind == Kind.question && e.open ? '（待议）' : '') + (e.kind == Kind.decision ? '（决定）' : ''),
+                bullet: true,
+              ),
+            );
+            for (final a in notes.repo.answersOf(e.id)) {
+              blocks.add(DocPara('答复：${a.body.trim()}', small: true, color: '555555'));
+            }
+          }
+        }
+      }
+    }
     final notesList = entries
-        .where((e) => e.kind == Kind.note || e.kind == Kind.question || e.kind == Kind.milestone)
+        .where(
+          (e) => e.reporter.isEmpty && (e.kind == Kind.note || e.kind == Kind.question || e.kind == Kind.milestone),
+        )
         .toList();
     if (notesList.isNotEmpty) {
       blocks.add(const DocHeading('讨论要点'));
@@ -254,7 +320,7 @@ class Exporter {
     final persons = _persons;
     final b = StringBuffer('# ${notes.repo.projectPath(projectId)}\n\n');
     b.writeln('- 类型：${p.kindLabel}');
-    b.writeln('- 状态：${projectStatuses[p.status] ?? p.status}${p.archived ? '（已归档）' : ''}');
+    b.writeln('- 状态：${p.statusLabel}${p.archived ? '（已归档）' : ''}');
     if (p.description.isNotEmpty) b.writeln('\n${p.description.trim()}');
     final entries = notes.repo.entries(EntryFilter(projectIds: {projectId}, limit: 100000));
     final decisions = entries.where((e) => e.kind == Kind.decision).toList();

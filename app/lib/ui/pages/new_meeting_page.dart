@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/model.dart';
+import '../../core/notes.dart';
 import '../../core/templates.dart';
 import '../../core/util.dart';
 import '../common.dart';
@@ -21,6 +22,7 @@ Future<void> startNewMeeting(
 );
 
 /// 新建会议：选类型和建议的主题框；选了参会人和项目后，列出与他们有关的未决问题，勾选的带入本次议程。
+/// 组会可以先定好本次谁汇报；属于某个会议系列时，参会人、项目、时间和轮到谁汇报都按系列填好。
 class NewMeetingPage extends StatefulWidget {
   const NewMeetingPage({super.key, this.persons = const {}, this.projects = const {}, this.mtype, this.start});
 
@@ -48,6 +50,8 @@ class _NewMeetingPageState extends State<NewMeetingPage> {
   late Set<String> _projects = {...widget.projects};
   final Set<String> _agenda = {};
   final Set<String> _seenQuestions = {};
+  List<String> _reporters = [];
+  String _series = '';
 
   @override
   void initState() {
@@ -84,7 +88,36 @@ class _NewMeetingPageState extends State<NewMeetingPage> {
       agenda: _agenda,
       planned: _planned,
     );
+    if (_reporters.isNotEmpty) app.notes.setReporters(id, _reporters);
+    if (_series.isNotEmpty) app.notes.updateMeeting(id, {'series': _series});
     Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => MeetingPage(meetingId: id)));
+  }
+
+  /// 按会议系列填好：参会人、项目、地点、下一次的时间、轮到谁汇报。
+  void _useSeries(MeetingSeries? s) {
+    final app = appOf(context, listen: false);
+    if (s == null) {
+      setState(() => _series = '');
+      return;
+    }
+    final past = app.repo.seriesMeetings(s.id).where((m) => !m.planned).toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+    final now = DateTime.now();
+    final soon = s.nextAfter(now.subtract(Duration(minutes: s.minutes)));
+    setState(() {
+      _series = s.id;
+      if (s.mtype.isNotEmpty && s.mtype != _mtype) {
+        _mtype = s.mtype;
+        _template = defaultTemplateFor(s.mtype, app.notes.templates());
+        _sections = List.of(_template.sections);
+      }
+      _persons = {..._persons, ...s.attendees};
+      _projects = {..._projects, ...s.projects};
+      if (s.location.isNotEmpty && _location.text.isEmpty) _location.text = s.location;
+      if (widget.start == null) _start = soon.isBefore(now) ? now : soon;
+      _reporters = app.notes.nextPresenters(s, previous: past.isEmpty ? const [] : past.last.reporters);
+      _persons.addAll(_reporters);
+    });
   }
 
   /// 沿用上一次同类会议的参会人和项目（每周组会不用每次重选）。
@@ -203,6 +236,29 @@ class _NewMeetingPageState extends State<NewMeetingPage> {
                 ),
               ],
             ),
+            if (app.notes.meetingSeries().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text('会议系列', style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(
+                    label: const Text('不属于系列'),
+                    selected: _series.isEmpty,
+                    onSelected: (_) => _useSeries(null),
+                  ),
+                  for (final s in app.notes.meetingSeries())
+                    ChoiceChip(
+                      label: Text(s.name),
+                      tooltip: s.describe,
+                      selected: _series == s.id,
+                      onSelected: (_) => _useSeries(s),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 16),
             TextField(
               controller: _title,
@@ -253,6 +309,35 @@ class _NewMeetingPageState extends State<NewMeetingPage> {
                 ),
               ],
             ),
+            if (_mtype == '组会' || _reporters.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text('本次汇报（按顺序；开会时“下一位”就按这个顺序换人）', style: Theme.of(context).textTheme.labelLarge),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (final (i, p) in _reporters.indexed)
+                    if (lk.persons[p] != null)
+                      InputChip(
+                        avatar: CircleAvatar(child: Text('${i + 1}', style: const TextStyle(fontSize: 11))),
+                        label: Text(lk.personName(p)),
+                        onDeleted: () => setState(() => _reporters.removeAt(i)),
+                      ),
+                  ActionChip(
+                    avatar: const Icon(Icons.co_present_outlined, size: 16),
+                    label: Text(_reporters.isEmpty ? '选汇报人' : '加人'),
+                    onPressed: () async {
+                      final r = await pickPersons(context, selected: const {}, title: '谁汇报（可多选）');
+                      if (r == null) return;
+                      setState(() {
+                        _reporters = [..._reporters, ...r.where((id) => !_reporters.contains(id))];
+                        _persons.addAll(r);
+                      });
+                    },
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
             Text('关联项目', style: Theme.of(context).textTheme.labelLarge),
             Wrap(

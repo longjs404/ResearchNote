@@ -12,7 +12,7 @@ import 'lists_settings.dart';
 import 'more_settings.dart';
 import 'sync_settings.dart';
 
-const appVersion = '1.0.0';
+const appVersion = '1.2.0';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -60,8 +60,13 @@ class SettingsPage extends StatelessWidget {
             ),
             ListTile(
               leading: const Icon(Icons.notifications_outlined),
-              title: const Text('提醒'),
-              subtitle: Text(app.reminders.config.enabled ? '到期、会前、每日安排' : '未打开'),
+              title: const Text('提醒与日历'),
+              subtitle: Text(
+                [
+                  app.reminders.config.enabled ? '到期、会前、每日安排' : '提醒未打开',
+                  if (app.calendar.enabled) '同步到手机日历',
+                ].join(' · '),
+              ),
               onTap: () => go(const RemindersSettingsPage()),
             ),
             ListTile(

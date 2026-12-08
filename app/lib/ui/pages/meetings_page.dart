@@ -5,8 +5,9 @@ import '../common.dart';
 import '../widgets/sync_badge.dart';
 import 'meeting_page.dart';
 import 'new_meeting_page.dart';
+import 'series_page.dart';
 
-/// 会议列表：按月分组，可按类型筛选、搜索（标题、摘要、记录内容）。
+/// 会议列表：按月分组，可按类型筛选、搜索（标题、摘要、记录内容）；右上角管理会议系列（每周组会、汇报轮值）。
 class MeetingsPage extends StatefulWidget {
   const MeetingsPage({super.key});
 
@@ -34,6 +35,7 @@ class _MeetingsPageState extends State<MeetingsPage> {
       }
       final count = app.repo.entriesOfMeeting(m.id).length;
       final att = app.repo.attendees(m.id).length;
+      final reporters = m.reporters.map((id) => app.repo.person(id)?.name ?? '').where((n) => n.isNotEmpty).toList();
       children.add(
         Card(
           child: ListTile(
@@ -46,7 +48,14 @@ class _MeetingsPageState extends State<MeetingsPage> {
             ),
             title: Text(m.displayTitle),
             subtitle: Text(
-              [m.mtype, fmtShort(m.startTime), '$count 条', if (att > 0) '$att 人', if (m.live) '进行中'].join(' · '),
+              [
+                m.mtype,
+                fmtShort(m.startTime),
+                if (m.planned) '计划中' else '$count 条',
+                if (att > 0) '$att 人',
+                if (reporters.isNotEmpty) '汇报：${reporters.join('、')}',
+                if (m.live) '进行中',
+              ].join(' · '),
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -61,7 +70,17 @@ class _MeetingsPageState extends State<MeetingsPage> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('会议'), actions: const [SyncBadge()]),
+      appBar: AppBar(
+        title: const Text('会议'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => openSeriesList(context),
+            icon: const Icon(Icons.event_repeat),
+            label: const Text('会议系列'),
+          ),
+          const SyncBadge(),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => startNewMeeting(context),
         icon: const Icon(Icons.add),

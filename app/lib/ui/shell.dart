@@ -22,7 +22,9 @@ import 'pages/transcript_page.dart';
 import 'widgets/ai_tools.dart';
 import 'widgets/audio_ui.dart';
 import 'pages/inbox_page.dart';
-import 'pages/kind_pages.dart';
+import 'pages/daily_page.dart';
+import 'pages/gantt_page.dart';
+import 'pages/items_page.dart';
 import 'pages/meeting_page.dart';
 import 'pages/meetings_page.dart';
 import 'pages/more_page.dart';
@@ -39,11 +41,9 @@ enum Dest {
   calendar('日历', Icons.calendar_month_outlined, Icons.calendar_month),
   people('人物', Icons.people_outline, Icons.people),
   projects('课题', Icons.account_tree_outlined, Icons.account_tree),
-  questions('问题', Icons.help_outline, Icons.help),
-  ideas('想法', Icons.lightbulb_outline, Icons.lightbulb),
-  actions('行动', Icons.task_alt_outlined, Icons.task_alt),
-  decisions('决定', Icons.gavel_outlined, Icons.gavel),
-  milestones('成果', Icons.emoji_events_outlined, Icons.emoji_events),
+  items('事项', Icons.checklist_outlined, Icons.checklist),
+  gantt('甘特图', Icons.view_timeline_outlined, Icons.view_timeline),
+  daily('日志', Icons.event_note_outlined, Icons.event_note),
   papers('文献', Icons.article_outlined, Icons.article),
   review('回顾', Icons.insights_outlined, Icons.insights),
   search('搜索', Icons.search, Icons.search),
@@ -57,7 +57,8 @@ enum Dest {
   final IconData selectedIcon;
 }
 
-/// 外壳：手机底部导航（首页、会议、人物、课题、更多），电脑左侧导航；每个分区有自己的页面栈。
+/// 外壳：手机底部导航（首页、会议、事项、人物、课题、更多），电脑左侧导航；每个分区有自己的页面栈。
+/// 问题、想法、行动、决定、成果都在“事项”里，各占一个标签，另有看板。
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -66,19 +67,17 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  static const _mobile = [Dest.home, Dest.meetings, Dest.people, Dest.projects, Dest.more];
+  static const _mobile = [Dest.home, Dest.meetings, Dest.items, Dest.people, Dest.projects, Dest.more];
   static const _desktop = [
     Dest.home,
     Dest.inbox,
     Dest.meetings,
+    Dest.items,
     Dest.calendar,
+    Dest.gantt,
+    Dest.daily,
     Dest.people,
     Dest.projects,
-    Dest.questions,
-    Dest.ideas,
-    Dest.actions,
-    Dest.decisions,
-    Dest.milestones,
     Dest.papers,
     Dest.review,
     Dest.search,
@@ -224,12 +223,10 @@ class _AppShellState extends State<AppShell> {
     Dest.meetings => const MeetingsPage(),
     Dest.people => const PeoplePage(),
     Dest.projects => const ProjectsPage(),
-    Dest.questions => const QuestionsPage(),
-    Dest.ideas => const IdeasPage(),
-    Dest.actions => const ActionsPage(),
-    Dest.decisions => const DecisionsPage(),
+    Dest.items => const ItemsPage(),
     Dest.calendar => const CalendarPage(),
-    Dest.milestones => const MilestonesPage(),
+    Dest.gantt => const GanttPage(),
+    Dest.daily => const DailyPage(),
     Dest.papers => const PapersPage(),
     Dest.review => const ReviewPage(),
     Dest.search => const SearchPage(),
@@ -266,6 +263,8 @@ class _AppShellState extends State<AppShell> {
         await nav.push(MaterialPageRoute<void>(builder: (_) => const NewMeetingPage()));
       case 'search':
         await nav.push(MaterialPageRoute<void>(builder: (_) => const SearchPage()));
+      case 'daily':
+        await openDaily(ctx);
     }
   }
 
@@ -307,7 +306,7 @@ class _AppShellState extends State<AppShell> {
     }
     final counts = {
       Dest.inbox: app.repo.inboxCount(),
-      Dest.questions: app.repo.entries(const EntryFilter(kinds: {Kind.question}, statuses: {'open'})).length,
+      Dest.items: app.repo.entries(const EntryFilter(kinds: {Kind.question}, statuses: {'open'})).length,
       Dest.more: wide ? 0 : app.repo.inboxCount(),
     };
 
@@ -333,6 +332,7 @@ class _AppShellState extends State<AppShell> {
       const SingleActivator(LogicalKeyboardKey.keyI, control: true): () => _shortcut('idea'),
       const SingleActivator(LogicalKeyboardKey.keyQ, control: true): () => _shortcut('question'),
       const SingleActivator(LogicalKeyboardKey.keyJ, control: true): () => _shortcut('note'),
+      const SingleActivator(LogicalKeyboardKey.keyD, control: true): () => _shortcut('daily'),
     };
 
     final rec = app.recorder;

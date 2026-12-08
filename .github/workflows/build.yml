@@ -156,7 +156,7 @@ jobs:
           $smoke = "$env:RUNNER_TEMP\hubsmoke"
           New-Item -ItemType Directory -Force -Path $smoke | Out-Null
           Copy-Item "$hubDir\ResearchNoteHub.exe" $smoke
-          $p = Start-Process -FilePath "$smoke\ResearchNoteHub.exe" -WorkingDirectory $smoke -PassThru
+          $p = Start-Process -FilePath "$smoke\ResearchNoteHub.exe" -ArgumentList "--no-browser" -WorkingDirectory $smoke -PassThru
           $ok = $false
           for ($i = 0; $i -lt 30; $i++) {
             Start-Sleep -Seconds 1
@@ -171,7 +171,13 @@ jobs:
               $list = Invoke-RestMethod -Headers $h "http://127.0.0.1:8765/rn/v1/list?prefix=ops/"
               if ($list.keys.Count -ne 1) { $err = "列举结果不对：$($list | ConvertTo-Json -Compress)" }
               try { Invoke-RestMethod "http://127.0.0.1:8765/rn/v1/list?prefix=ops/" | Out-Null; $err = '没有令牌也能访问' } catch {}
-              Write-Host "Hub 冒烟测试：在线、令牌校验、读写、列举都正常"
+              # 管理页：页面能打开；接口不带 X-RN-Admin 头要被拒绝，带了能拿到状态
+              $page = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8765/admin"
+              if ($page.Content -notmatch 'ResearchNote Hub') { $err = '管理页打不开' }
+              try { Invoke-RestMethod "http://127.0.0.1:8765/admin/api/status" | Out-Null; $err = '管理接口没有防跨站' } catch {}
+              $st = Invoke-RestMethod -Headers @{ 'X-RN-Admin' = '1' } "http://127.0.0.1:8765/admin/api/status"
+              if ($st.port -ne 8765) { $err = "管理接口状态不对：$($st | ConvertTo-Json -Compress -Depth 2)" }
+              Write-Host "Hub 冒烟测试：在线、令牌校验、读写、列举、管理页都正常"
             } catch { $err = "$_" }
           }
           Stop-Process -Id $p.Id -Force

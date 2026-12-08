@@ -685,4 +685,68 @@ class Repo {
     ))
       Entry(Map.of(r)),
   ];
+
+  // ───────────────────────── 按人汇报 ─────────────────────────
+
+  /// 某人在各次会议上的汇报（新的在前）。
+  List<Entry> reportsOf(String personId, {int limit = 2000}) => [
+    for (final r in store.db.select(
+      'SELECT * FROM entries WHERE deleted = 0 AND reporter = ? ORDER BY created DESC LIMIT ?',
+      [personId, limit],
+    ))
+      Entry(Map.of(r)),
+  ];
+
+  /// 某人上一次汇报（[exceptMeeting] 以外最近的一次）：（会议，那次的条目）。
+  (Meeting, List<Entry>)? lastReport(String personId, {String exceptMeeting = ''}) {
+    final r = store.db.select(
+      "SELECT meeting FROM entries WHERE deleted = 0 AND reporter = ? AND meeting != ? AND meeting != '' "
+      'ORDER BY created DESC LIMIT 1',
+      [personId, exceptMeeting],
+    );
+    if (r.isEmpty) return null;
+    final m = meeting(r.first['meeting'] as String);
+    if (m == null) return null;
+    return (m, entriesOfMeeting(m.id).where((e) => e.reporter == personId).toList());
+  }
+
+  // ───────────────────────── 由…转来 ─────────────────────────
+
+  /// 这条是由哪几条转来的。
+  List<Entry> derivedFrom(String id) => [for (final t in store.linkTargets(id, Rel.from)) ?entry(t)];
+
+  /// 由这条转出去的后续（决定、行动、成果……）。
+  List<Entry> followUps(String id) => [
+    for (final s in store.linkSources(id, Rel.from))
+      if (entry(s) case final Entry e when !e.deleted) e,
+  ];
+
+  // ───────────────────────── 每日日志 ─────────────────────────
+
+  Entry? dailyNote(DateTime d) {
+    final e = entry('day-${fmtDate(d)}');
+    return e == null || e.deleted ? null : e;
+  }
+
+  /// 某天的活动：那天的会议、那天记下的、那天完成的。
+  (List<Meeting>, List<Entry>, List<Entry>) dayActivity(DateTime d) {
+    final from = DateTime(d.year, d.month, d.day), to = from.add(const Duration(days: 1));
+    final ms = meetings(from: from, to: from, limit: 100);
+    final created = entriesBetween(from, to).where((e) => e.origin != 'daily' && e.kind != Kind.answer).toList();
+    final done = completedBetween(from, to);
+    return (ms, created, done);
+  }
+
+  /// 写过日志的日子（新的在前）。
+  List<Entry> dailyNotes({int limit = 400}) => [
+    for (final r in store.db.select(
+      "SELECT * FROM entries WHERE deleted = 0 AND origin = 'daily' ORDER BY id DESC LIMIT ?",
+      [limit],
+    ))
+      Entry(Map.of(r)),
+  ];
+
+  /// 某个系列的会议（按时间先后）。
+  List<Meeting> seriesMeetings(String seriesId) =>
+      meetings(limit: 5000).where((m) => m.series == seriesId).toList()..sort((a, b) => a.start.compareTo(b.start));
 }

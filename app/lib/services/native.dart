@@ -99,5 +99,89 @@ class NativeBridge {
     }
   }
 
+  /// 打开系统日历的“新建日程”（已填好）；没有日历应用返回 false。
+  Future<bool> insertCalendarEvent({
+    required String title,
+    required DateTime begin,
+    required DateTime end,
+    bool allDay = false,
+    String description = '',
+    String location = '',
+  }) async {
+    if (!_supported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('insertCalendarEvent', {
+            'title': title,
+            'description': description,
+            'location': location,
+            'begin': _calMs(begin, allDay),
+            'end': _calMs(end, allDay),
+            'allDay': allDay,
+          }) ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// 全天事件在系统日历里按 UTC 零点存。
+  static int _calMs(DateTime t, bool allDay) =>
+      allDay ? DateTime.utc(t.year, t.month, t.day).millisecondsSinceEpoch : t.millisecondsSinceEpoch;
+
+  Future<bool> calendarPermission({bool request = false}) async {
+    if (!_supported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('calendarPermission', {'request': request}) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// 能写入的日历：（ID，名称，账户）
+  Future<List<(int, String, String)>> listCalendars() async {
+    if (!_supported) return const [];
+    try {
+      final list = await _channel.invokeMethod<List<Object?>>('listCalendars') ?? const [];
+      return [
+        for (final e in list)
+          if (e is Map) (asInt(e['id']), asStr(e['name']), asStr(e['account'])),
+      ];
+    } on PlatformException {
+      return const [];
+    } on MissingPluginException {
+      return const [];
+    }
+  }
+
+  /// 写入或更新事件，返回 key → 系统事件 ID。
+  Future<Map<String, int>> upsertCalendarEvents(int calendarId, List<Map<String, Object?>> events) async {
+    if (!_supported || events.isEmpty) return const {};
+    final r = await _channel.invokeMethod<Map<Object?, Object?>>('upsertCalendarEvents', {
+      'calendarId': calendarId,
+      'events': [
+        for (final e in events)
+          {
+            ...e,
+            'begin': _calMs(e['begin'] as DateTime, e['allDay'] == true),
+            'end': _calMs(e['end'] as DateTime, e['allDay'] == true),
+          },
+      ],
+    });
+    return {for (final e in (r ?? const {}).entries) '${e.key}': asInt(e.value)};
+  }
+
+  Future<int> deleteCalendarEvents(List<int> ids) async {
+    if (!_supported || ids.isEmpty) return 0;
+    try {
+      return await _channel.invokeMethod<int>('deleteCalendarEvents', {'ids': ids}) ?? 0;
+    } on PlatformException {
+      return 0;
+    }
+  }
+
   void dispose() => _shares.close();
 }

@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../ai/prompts.dart';
 import '../../app_state.dart';
-import '../../core/ics.dart';
 import '../../core/model.dart';
 import '../../core/util.dart';
 import '../../services/reminders.dart';
@@ -22,14 +21,20 @@ import '../widgets/sync_badge.dart';
 import 'import_page.dart';
 import 'minutes_page.dart';
 import 'transcript_page.dart';
+import 'wrapup_page.dart';
 
-Future<void> openMeeting(BuildContext context, String id, {String? highlight}) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) => MeetingPage(meetingId: id, highlight: highlight),
-  ),
-);
+Future<void> openMeeting(BuildContext context, String id, {String? highlight}) {
+  appOf(context, listen: false).settings.touchRecent('meeting:$id');
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => MeetingPage(meetingId: id, highlight: highlight),
+    ),
+  );
+}
 
-/// 一场会议一页：标题、时间、参会人、项目、议程，按主题框或时间顺序排列的记录，底部速记框。
+/// 一场会议一页：标题、时间、参会人、项目、议程，按主题框、汇报人或时间顺序排列的记录，底部速记框。
+/// 组会上可以“按人汇报”：选定汇报人后，记下的每条都归到他名下的栏目（进展、问题讨论、疑惑、建议、下一步），
+/// 换下一位再接着记；旁边随时能看他上次汇报说的下一步。
 class MeetingPage extends StatefulWidget {
   const MeetingPage({super.key, required this.meetingId, this.highlight});
 
@@ -49,6 +54,21 @@ class _MeetingPageState extends State<MeetingPage> {
   String _section = '';
   bool _scrolled = false;
   late AppState _app;
+
+  /// 正在汇报的人（空 = 不在按人汇报）和当前栏目。
+  String _reporter = '';
+  String _box = '';
+  bool _showLast = true;
+  bool _reporterInit = false;
+
+  /// 换到这些栏目时顺手换类型：疑惑多半是问题，下一步多半是行动。
+  static const _boxKinds = {
+    'rb_progress': Kind.note,
+    'rb_problem': Kind.note,
+    'rb_doubt': Kind.question,
+    'rb_advice': Kind.note,
+    'rb_next': Kind.action,
+  };
 
   @override
   void initState() {
@@ -72,9 +92,92 @@ class _MeetingPageState extends State<MeetingPage> {
 
   void _submit(Meeting m, ComposerResult r) {
     final app = appOf(context, listen: false);
-    final id = addFromComposer(app.notes, r, meeting: m.id, extra: app.recorder.anchorFields(m.id));
+    final reporter = _reporter;
+    final id = addFromComposer(
+      app.notes,
+      r,
+      meeting: m.id,
+      extra: {...app.recorder.anchorFields(m.id), if (reporter.isNotEmpty) 'reporter': reporter},
+    );
     final mentions = app.repo.entryPersons(id);
     if (r.text.contains('@') && mentions.isEmpty) toast(context, '提示：@ 后面的名字没有对应的人物，可以在联想栏里新建');
+    if (reporter.isNotEmpty) {
+      // 汇报里记的事归到汇报人：人物页、“与他有关”的筛选都能看到；下一步里的行动默认由他负责
+      if (!mentions.contains(reporter)) app.notes.setEntryLinks(id, persons: {...mentions, reporter});
+      final e = app.repo.entry(id);
+      if (e != null && e.kind == Kind.action && e.owner.isEmpty) app.notes.updateEntry(id, {'owner': reporter});
+    }
+  }
+
+  /// 开始 / 换汇报人；空 = 结束按人汇报。
+  void _setReporter(Meeting m, String id) {
+    final app = appOf(context, listen: false);
+    if (id.isNotEmpty) app.notes.addReporter(m.id, id);
+    final box = id.isEmpty ? '' : (m.reportBoxes.firstOrNull?.id ?? '');
+    setState(() {
+      _reporter = id;
+      _showLast = true;
+      _box = box;
+    });
+    final c = _composer.currentState;
+    if (c != null) {
+      c.setSection(id.isEmpty ? _section : box);
+      if (id.isNotEmpty) c.setKind(_boxKinds[box] ?? Kind.note);
+      c.focus.requestFocus();
+    }
+    if (id.isNotEmpty && app.settings.meetingView != 'reporters') app.settings.meetingView = 'reporters';
+  }
+
+  Future<void> _pickReporter(Meeting m) async {
+    final app = appOf(context, listen: false);
+    final repo = app.repo;
+    final me = app.notes.meId;
+    final reported = {for (final e in repo.entriesOfMeeting(m.id)) e.reporter}..remove('');
+    final candidates = [...m.reporters, ...repo.attendees(m.id).where((p) => p != me && !m.reporters.contains(p))];
+    final picked = await showPanel<String>(
+      context,
+      title: '谁来汇报',
+      maxWidth: 440,
+      builder: (c) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final id in candidates)
+            ListTile(
+              leading: repo.person(id) == null ? const Icon(Icons.person_outline) : PersonAvatar(repo.person(id)!),
+              title: Text(repo.person(id)?.name ?? '（已删除）'),
+              subtitle: Text(
+                id == _reporter
+                    ? '正在汇报'
+                    : reported.contains(id)
+                    ? '本次已汇报 · 点选接着记'
+                    : (m.reporters.contains(id) ? '在本次汇报名单里' : '参会人'),
+              ),
+              trailing: reported.contains(id) ? const Icon(Icons.check, color: Colors.green) : null,
+              onTap: () => Navigator.pop(c, id),
+            ),
+          ListTile(
+            leading: const Icon(Icons.person_search_outlined),
+            title: const Text('其他人…'),
+            onTap: () async {
+              final p = await pickPerson(c, title: '谁来汇报');
+              if (p != null && p.isNotEmpty && c.mounted) Navigator.pop(c, p);
+            },
+          ),
+        ],
+      ),
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    _setReporter(m, picked);
+  }
+
+  Future<void> _nextReporter(Meeting m) async {
+    final app = appOf(context, listen: false);
+    final next = app.notes.nextReporter(m.id, _reporter);
+    if (next == null) {
+      await _pickReporter(m);
+      return;
+    }
+    _setReporter(m, next);
   }
 
   @override
@@ -88,8 +191,23 @@ class _MeetingPageState extends State<MeetingPage> {
     final agenda = [for (final id in app.repo.agenda(m.id)) ?app.repo.entry(id)].where((e) => !e.deleted).toList();
     final attendees = app.repo.attendees(m.id);
     final projects = app.repo.meetingProjects(m.id);
-    final bySection = app.settings.meetingView == 'sections' && m.sections.isNotEmpty;
+    if (!_reporterInit) {
+      // 回到正在开的会：接着上一条的汇报人和栏目
+      _reporterInit = true;
+      final last = entries.lastOrNull;
+      if (m.live && last != null && last.reporter.isNotEmpty) {
+        _reporter = last.reporter;
+        _box = last.section;
+      }
+    }
+    final reporting = _reporter.isNotEmpty;
+    final hasReports = m.reporters.isNotEmpty || entries.any((e) => e.reporter.isNotEmpty);
+    final views = [if (m.sections.isNotEmpty) 'sections', if (hasReports) 'reporters', 'timeline'];
+    var view = app.settings.meetingView;
+    if (!views.contains(view)) view = m.sections.isNotEmpty ? 'sections' : 'timeline';
+    final bySection = view == 'sections';
     final scheme = Theme.of(context).colorScheme;
+    bool isBox(String section) => m.reportBoxes.any((b) => b.id == section);
 
     Widget tile(Entry e) {
       final hl = e.id == widget.highlight;
@@ -135,30 +253,70 @@ class _MeetingPageState extends State<MeetingPage> {
           children: [
             Text('记录（${entries.length}）', style: Theme.of(context).textTheme.titleSmall),
             const Spacer(),
-            if (m.sections.isNotEmpty)
+            if (views.length > 1)
               SegmentedButton<String>(
                 showSelectedIcon: false,
                 style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                segments: const [
-                  ButtonSegment(value: 'sections', label: Text('按主题框')),
-                  ButtonSegment(value: 'timeline', label: Text('按时间')),
+                segments: [
+                  for (final v in views)
+                    ButtonSegment(
+                      value: v,
+                      label: Text(switch (v) {
+                        'sections' => isWide(context) ? '按主题框' : '主题框',
+                        'reporters' => isWide(context) ? '按汇报人' : '汇报人',
+                        _ => isWide(context) ? '按时间' : '时间',
+                      }),
+                    ),
                 ],
-                selected: {bySection ? 'sections' : 'timeline'},
+                selected: {view},
                 onSelectionChanged: (s) => setState(() => app.settings.meetingView = s.first),
               ),
           ],
         ),
       ),
       if (entries.isEmpty)
-        const Padding(
-          padding: EdgeInsets.all(24),
-          child: Text('还没有记录。在下面的输入框里记：先选类型（记录、想法、问题、决定、行动），回车保存。', textAlign: TextAlign.center),
+        Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            '还没有记录。在下面的输入框里记：先选类型（记录、想法、问题、决定、行动），回车保存。'
+            '${m.mtype == '组会' || m.reporters.isNotEmpty ? '\n组会上轮流汇报时，点输入框上方的“按人汇报”，每个人的进展、问题、疑惑分开记。' : ''}',
+            textAlign: TextAlign.center,
+          ),
         ),
-      if (bySection) ...[
+      if (view == 'reporters') ...[
+        for (final pid in [
+          ...m.reporters,
+          ...{
+            for (final e in entries)
+              if (e.reporter.isNotEmpty && !m.reporters.contains(e.reporter)) e.reporter,
+          },
+        ]) ...[
+          _ReporterHeader(
+            name: lk.personName(pid),
+            count: entries.where((e) => e.reporter == pid).length,
+            active: _reporter == pid,
+            onContinue: () => _setReporter(m, pid),
+            onLast: () => showLastReport(context, pid, exceptMeeting: m.id),
+          ),
+          for (final box in m.reportBoxes)
+            if (entries.any((e) => e.reporter == pid && e.section == box.id)) ...[
+              _BoxLabel(box.name),
+              for (final e in entries.where((e) => e.reporter == pid && e.section == box.id)) tile(e),
+            ],
+          if (entries.any((e) => e.reporter == pid && !isBox(e.section))) ...[
+            const _BoxLabel('其他'),
+            for (final e in entries.where((e) => e.reporter == pid && !isBox(e.section))) tile(e),
+          ],
+        ],
+        if (entries.any((e) => e.reporter.isEmpty)) ...[
+          _SectionHeader(name: '不在汇报里的记录', count: entries.where((e) => e.reporter.isEmpty).length),
+          for (final e in entries.where((e) => e.reporter.isEmpty)) tile(e),
+        ],
+      ] else if (bySection) ...[
         for (final s in m.sections) ...[
           _SectionHeader(
             name: s.name,
-            count: entries.where((e) => e.section == s.id).length,
+            count: entries.where((e) => e.section == s.id && e.reporter.isEmpty).length,
             active: _section == s.id,
             onAdd: () {
               setState(() => _section = s.id);
@@ -166,11 +324,16 @@ class _MeetingPageState extends State<MeetingPage> {
               _composer.currentState?.focus.requestFocus();
             },
           ),
-          for (final e in entries.where((e) => e.section == s.id)) tile(e),
+          for (final e in entries.where((e) => e.section == s.id && e.reporter.isEmpty)) tile(e),
         ],
-        if (entries.any((e) => !m.sections.any((s) => s.id == e.section))) ...[
+        if (entries.any((e) => e.reporter.isEmpty && !m.sections.any((s) => s.id == e.section))) ...[
           const _SectionHeader(name: '未分主题框', count: 0),
-          for (final e in entries.where((e) => !m.sections.any((s) => s.id == e.section))) tile(e),
+          for (final e in entries.where((e) => e.reporter.isEmpty && !m.sections.any((s) => s.id == e.section)))
+            tile(e),
+        ],
+        if (entries.any((e) => e.reporter.isNotEmpty)) ...[
+          _SectionHeader(name: '汇报（切到“按汇报人”分人看）', count: entries.where((e) => e.reporter.isNotEmpty).length),
+          for (final e in entries.where((e) => e.reporter.isNotEmpty)) tile(e),
         ],
       ] else
         for (final e in entries) tile(e),
@@ -214,7 +377,19 @@ class _MeetingPageState extends State<MeetingPage> {
       const SizedBox(height: 24),
     ];
 
-    return Scaffold(
+    final shortcuts = <ShortcutActivator, VoidCallback>{
+      const SingleActivator(LogicalKeyboardKey.keyN, control: true, shift: true): () =>
+          reporting ? _nextReporter(m) : _pickReporter(m),
+      const SingleActivator(LogicalKeyboardKey.keyR, control: true, shift: true): () => _pickReporter(m),
+      const SingleActivator(LogicalKeyboardKey.keyE, control: true, shift: true): () {
+        if (reporting) _setReporter(m, '');
+      },
+      const SingleActivator(LogicalKeyboardKey.keyL, control: true, shift: true): () {
+        if (reporting) showLastReport(context, _reporter, exceptMeeting: m.id);
+      },
+    };
+
+    final scaffold = Scaffold(
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,6 +424,10 @@ class _MeetingPageState extends State<MeetingPage> {
               const PopupMenuItem(value: 'ai_classify', child: Text('AI 检查类型（找出决定、行动、问题）')),
               const PopupMenuItem(value: 'english', child: Text('AI 会前英语准备')),
               const PopupMenuItem(value: 'summary', child: Text('手写摘要')),
+              const PopupMenuItem(value: 'wrapup', child: Text('会后整理（补负责人和截止日、问题状态、约下次）')),
+              const PopupMenuDivider(),
+              const PopupMenuItem(value: 'reporters', child: Text('汇报人名单（本次谁汇报）')),
+              const PopupMenuItem(value: 'report_boxes', child: Text('汇报栏目（进展、问题讨论、疑惑……）')),
               const PopupMenuDivider(),
               const PopupMenuItem(value: 'photo', child: Text('拍照识别（白板、幻灯片）')),
               const PopupMenuItem(value: 'import', child: Text('粘贴导入 / AI 整理聊天记录 / 导入录音')),
@@ -284,20 +463,149 @@ class _MeetingPageState extends State<MeetingPage> {
               onDone: () => setState(() => _sel = null),
               onSelectAll: () => setState(() => _sel = {for (final e in entries) e.id}),
             )
-          else
+          else ...[
+            if (reporting) MaxWidth(child: _reporterBar(context, m, entries)),
             MaxWidth(
               child: Composer(
                 key: _composer,
-                sections: m.sections,
-                initialSection: _section,
+                sections: reporting ? m.reportBoxes : m.sections,
+                sectionLabel: reporting ? '汇报栏目' : '主题框',
+                sectionChips: reporting,
+                initialSection: reporting ? _box : _section,
                 autofocus: isWide(context) && entries.isEmpty,
-                onSectionChanged: (id) => setState(() => _section = id),
+                onSectionChanged: (id) {
+                  // 用当前状态判断（这个回调可能在切换汇报人时、界面重建之前被调用）
+                  final nowReporting = _reporter.isNotEmpty;
+                  setState(() => nowReporting ? _box = id : _section = id);
+                  final k = _boxKinds[id];
+                  if (nowReporting && k != null) _composer.currentState?.setKind(k);
+                },
                 onSubmit: (r) => _submit(m, r),
-                onMic: () => voiceMemo(context, kind: Kind.note, meeting: m.id, section: _section),
+                onMic: () => voiceMemo(context, kind: Kind.note, meeting: m.id, section: reporting ? _box : _section),
                 onCamera: () => capturePhoto(context, meeting: m.id),
+                leading: [
+                  if (!reporting)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ActionChip(
+                        avatar: const Icon(Icons.co_present_outlined, size: 16),
+                        label: const Text('按人汇报', style: TextStyle(fontSize: 12)),
+                        tooltip: '选汇报人，分人分栏目记（Ctrl+Shift+R）',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => _pickReporter(m),
+                      ),
+                    ),
+                ],
+                extraHints: [
+                  if (reporting) ('Ctrl+Shift+N', '下一位汇报人') else ('Ctrl+Shift+R', '按人汇报'),
+                  if (reporting) ('Ctrl+Shift+L', '看他上次汇报'),
+                  if (reporting) ('Ctrl+Shift+E', '结束按人汇报'),
+                ],
               ),
             ),
+          ],
         ],
+      ),
+    );
+    return CallbackShortcuts(
+      bindings: shortcuts,
+      child: Focus(autofocus: !(isWide(context) && entries.isEmpty), child: scaffold),
+    );
+  }
+
+  /// 汇报人条：谁在汇报、记了几条、上次说的下一步和名下没做完的行动，换下一位 / 结束。
+  Widget _reporterBar(BuildContext context, Meeting m, List<Entry> entries) {
+    final app = appOf(context, listen: false);
+    final repo = app.repo;
+    final scheme = Theme.of(context).colorScheme;
+    final wide = isWide(context);
+    final name = repo.person(_reporter)?.name ?? '';
+    final count = entries.where((e) => e.reporter == _reporter).length;
+    final nextId = app.notes.nextReporter(m.id, _reporter);
+    final nextName = nextId == null ? '' : (repo.person(nextId)?.name ?? '');
+    final last = repo.lastReport(_reporter, exceptMeeting: m.id);
+    final lastNext = last == null
+        ? const <Entry>[]
+        : last.$2.where((e) => e.section == 'rb_next' || (e.kind == Kind.action && e.open)).toList();
+    final thisMeeting = {for (final e in entries) e.id};
+    final openActions = repo.openActions(ownerId: _reporter).where((e) => !thisMeeting.contains(e.id)).toList();
+    final hasMemo = lastNext.isNotEmpty || openActions.isNotEmpty;
+    return Material(
+      color: scheme.secondaryContainer.withValues(alpha: 0.6),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.co_present, size: 18, color: scheme.onSecondaryContainer),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '$name 汇报中${count > 0 ? ' · 已记 $count 条' : ''}',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSecondaryContainer),
+                  ),
+                ),
+                if (hasMemo)
+                  IconButton(
+                    tooltip: _showLast ? '收起上次的下一步' : '展开上次的下一步',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() => _showLast = !_showLast),
+                    icon: Icon(_showLast ? Icons.expand_less : Icons.expand_more),
+                  ),
+                if (last != null)
+                  wide
+                      ? TextButton.icon(
+                          onPressed: () => showLastReport(context, _reporter, exceptMeeting: m.id),
+                          icon: const Icon(Icons.history, size: 18),
+                          label: Text('上次 ${fmtShort(last.$1.startTime, withTime: false)}'),
+                        )
+                      : IconButton(
+                          tooltip: '上次汇报',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => showLastReport(context, _reporter, exceptMeeting: m.id),
+                          icon: const Icon(Icons.history),
+                        ),
+                FilledButton.tonal(
+                  style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                  onPressed: () => _nextReporter(m),
+                  child: Text(nextName.isEmpty ? '下一位…' : (wide ? '下一位：$nextName' : nextName)),
+                ),
+                IconButton(
+                  tooltip: '结束按人汇报（Ctrl+Shift+E）',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _setReporter(m, ''),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            if (hasMemo && _showLast)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 120),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.only(left: 24, right: 8, bottom: 4),
+                  children: [
+                    if (lastNext.isNotEmpty)
+                      Text(
+                        '上次（${fmtShort(last!.$1.startTime, withTime: false)}）说的下一步',
+                        style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                      ),
+                    for (final e in lastNext.take(5)) _MemoLine(e),
+                    if (openActions.isNotEmpty)
+                      Text(
+                        '名下还没做完的行动（${openActions.length}）',
+                        style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                      ),
+                    for (final e in openActions.take(5)) _MemoLine(e),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -399,6 +707,11 @@ class _MeetingPageState extends State<MeetingPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('计划于 ${fmtShort(m.startTime)} 开始', style: Theme.of(context).textTheme.titleSmall),
+            if (m.reporters.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('本次汇报：${m.reporters.map((id) => app.repo.person(id)?.name ?? '').join('、')}'),
+              ),
             if (brief.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(brief)),
             const SizedBox(height: 8),
             Wrap(
@@ -411,8 +724,7 @@ class _MeetingPageState extends State<MeetingPage> {
                   label: const Text('现在开始'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () =>
-                      openBytes(context, '${safeFileName(m.displayTitle)}.ics', utf8Bytes(meetingIcs(app.notes, m))),
+                  onPressed: () => addMeetingToCalendar(context, m),
                   icon: const Icon(Icons.event_available),
                   label: const Text('加入日历'),
                 ),
@@ -450,6 +762,27 @@ class _MeetingPageState extends State<MeetingPage> {
         await _aiClassify(m, entries);
       case 'summary':
         await _editSummary(m);
+      case 'wrapup':
+        await openWrapUp(context, m.id);
+      case 'reporters':
+        final r = await pickPersons(context, selected: m.reporters.toSet(), title: '本次谁汇报（按轮到的顺序选）');
+        if (r != null) {
+          app.notes.setReporters(m.id, [
+            ...m.reporters.where(r.contains),
+            ...r.where((id) => !m.reporters.contains(id)),
+          ]);
+          for (final id in r) {
+            app.notes.addReporter(m.id, id);
+          }
+        }
+      case 'report_boxes':
+        await _editSections(
+          m,
+          title: '汇报栏目',
+          initial: m.reportBoxes,
+          hint: '例如：数据进展',
+          onSave: (list) => app.notes.setReportBoxes(m.id, list),
+        );
       case 'english':
         final agenda = [for (final id in app.repo.agenda(m.id)) ?app.repo.entry(id)];
         final persons = app.repo.attendees(m.id).toSet()..remove(app.notes.meId);
@@ -472,7 +805,7 @@ class _MeetingPageState extends State<MeetingPage> {
       case 'select':
         setState(() => _sel = {});
       case 'ics':
-        await openBytes(context, '${safeFileName(m.displayTitle)}.ics', utf8Bytes(meetingIcs(app.notes, m)));
+        await addMeetingToCalendar(context, m);
       case 'noai':
         app.notes.updateMeeting(m.id, {'noai': !m.noai});
         if (mounted) toast(context, m.noai ? '已允许发给 AI' : '这场会的记录不会发给大模型（摘要、问笔记、语义检索都会跳过）');
@@ -481,10 +814,23 @@ class _MeetingPageState extends State<MeetingPage> {
       case 'info':
         await editMeetingInfo(context, m);
       case 'sections':
-        await _manageSections(m);
+        await _editSections(
+          m,
+          title: '主题框',
+          initial: m.sections,
+          hint: '例如：数据问题',
+          onSave: (list) => app.notes.setSections(m.id, list),
+        );
       case 'toggle':
         app.notes.endMeeting(m.id, ended: m.live);
-        if (m.live && mounted) toast(context, '会议已结束。可以在右上角导出纪要或让 AI 生成摘要');
+        if (m.live && mounted) {
+          if (_reporter.isNotEmpty) setState(() => _reporter = '');
+          toast(
+            context,
+            '会议已结束。顺着“会后整理”补齐行动的负责人和截止日、问题状态，再约下次',
+            action: SnackBarAction(label: '会后整理', onPressed: () => openWrapUp(context, m.id)),
+          );
+        }
       case 'copy':
         await Clipboard.setData(ClipboardData(text: app.exporter.meeting(m.id)));
         if (mounted) toast(context, '已复制整页 Markdown（含个人想法）');
@@ -554,14 +900,20 @@ class _MeetingPageState extends State<MeetingPage> {
     );
   }
 
-  Future<void> _manageSections(Meeting m) async {
+  Future<void> _editSections(
+    Meeting m, {
+    required String title,
+    required List<Section> initial,
+    required String hint,
+    required void Function(List<Section>) onSave,
+  }) async {
     final app = appOf(context, listen: false);
-    var list = List<Section>.of(m.sections);
+    var list = List<Section>.of(initial);
     await showDialog<void>(
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, setS) => AlertDialog(
-          title: const Text('主题框'),
+          title: Text(title),
           content: SizedBox(
             width: 420,
             child: Column(
@@ -593,9 +945,9 @@ class _MeetingPageState extends State<MeetingPage> {
                   ),
                 TextButton.icon(
                   icon: const Icon(Icons.add),
-                  label: const Text('添加主题框'),
+                  label: Text('添加$title'),
                   onPressed: () async {
-                    final n = await promptText(c, '主题框名称', hint: '例如：数据问题');
+                    final n = await promptText(c, '$title名称', hint: hint);
                     if (n != null && n.trim().isNotEmpty) {
                       setS(() => list = [...list, Section(app.store.newId(), n.trim())]);
                     }
@@ -608,7 +960,7 @@ class _MeetingPageState extends State<MeetingPage> {
             TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
             FilledButton(
               onPressed: () {
-                app.notes.setSections(m.id, list);
+                onSave(list);
                 Navigator.pop(c);
               },
               child: const Text('保存'),
@@ -746,4 +1098,153 @@ class _PreviousHint extends StatelessWidget {
       onPressed: () => openMeeting(context, p.id),
     );
   }
+}
+
+/// 按汇报人视图里每个人的标题行：接着记、看上次。
+class _ReporterHeader extends StatelessWidget {
+  const _ReporterHeader({
+    required this.name,
+    required this.count,
+    required this.active,
+    required this.onContinue,
+    required this.onLast,
+  });
+
+  final String name;
+  final int count;
+  final bool active;
+  final VoidCallback onContinue;
+  final VoidCallback onLast;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(top: 12, bottom: 2),
+      padding: const EdgeInsets.only(left: 8),
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: active ? scheme.primary : scheme.secondary, width: 3)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.co_present_outlined, size: 18, color: active ? scheme.primary : scheme.secondary),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              '$name 汇报${count > 0 ? '（$count）' : ''}${active ? ' · 正在记' : ''}',
+              style: TextStyle(fontWeight: FontWeight.w600, color: active ? scheme.primary : null),
+            ),
+          ),
+          IconButton(
+            tooltip: '上次汇报',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.history, size: 20),
+            onPressed: onLast,
+          ),
+          if (!active) TextButton(onPressed: onContinue, child: const Text('接着记')),
+        ],
+      ),
+    );
+  }
+}
+
+class _BoxLabel extends StatelessWidget {
+  const _BoxLabel(this.name);
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 6, 8, 0),
+    child: Text(name, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.outline)),
+  );
+}
+
+class _MemoLine extends StatelessWidget {
+  const _MemoLine(this.e);
+
+  final Entry e;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: () => openEntry(context, e.id),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1),
+        child: Row(
+          children: [
+            Icon(
+              e.open ? Icons.radio_button_unchecked : Icons.check_circle,
+              size: 14,
+              color: e.open ? scheme.outline : Colors.green,
+            ),
+            const SizedBox(width: 6),
+            Expanded(child: Text(firstLine(e.body, max: 80), maxLines: 1, overflow: TextOverflow.ellipsis)),
+            if (e.due.isNotEmpty)
+              Text(
+                ' ${dueLabel(e.due)}',
+                style: TextStyle(fontSize: 12, color: e.open && isOverdue(e.due) ? scheme.error : scheme.outline),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 某人上次汇报的内容（按栏目），可以打开那次会议或看全部汇报记录。
+Future<void> showLastReport(BuildContext context, String personId, {String exceptMeeting = ''}) async {
+  final app = appOf(context, listen: false);
+  final repo = app.repo;
+  final name = repo.person(personId)?.name ?? '';
+  final last = repo.lastReport(personId, exceptMeeting: exceptMeeting);
+  if (last == null) {
+    toast(context, '$name 之前没有汇报记录');
+    return;
+  }
+  final (m, list) = last;
+  bool isBox(String s) => m.reportBoxes.any((b) => b.id == s);
+  await showPanel<void>(
+    context,
+    title: '$name 上次汇报 · ${fmtShort(m.startTime, withTime: false)} ${m.displayTitle}',
+    maxWidth: 640,
+    builder: (c) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final b in m.reportBoxes)
+          if (list.any((e) => e.section == b.id)) ...[
+            _BoxLabel(b.name),
+            for (final e in list.where((e) => e.section == b.id)) EntryTile(e, dense: true, showContext: false),
+          ],
+        if (list.any((e) => !isBox(e.section))) ...[
+          const _BoxLabel('其他'),
+          for (final e in list.where((e) => !isBox(e.section))) EntryTile(e, dense: true, showContext: false),
+        ],
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.pop(c);
+                openMeeting(context, m.id);
+              },
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('打开那次会议'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.pop(c);
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReportsPage(personId: personId)));
+              },
+              icon: const Icon(Icons.timeline),
+              label: const Text('全部汇报记录'),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 }

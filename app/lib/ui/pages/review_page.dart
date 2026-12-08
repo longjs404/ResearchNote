@@ -16,10 +16,13 @@ import 'meeting_page.dart';
 
 /// 回顾与汇报：本周回顾、月度、年度、各职业阶段的汇总；AI 起草年度总结、基金进展报告、给导师的汇报。
 class ReviewPage extends StatefulWidget {
-  const ReviewPage({super.key, this.projects = const {}});
+  const ReviewPage({super.key, this.projects = const {}, this.persons = const {}});
 
   /// 只看这些项目（项目页的“项目汇报”）。
   final Set<String> projects;
+
+  /// 只看与这些人有关的（人物页：学生的阶段评价、合作者的进展）。
+  final Set<String> persons;
 
   @override
   State<ReviewPage> createState() => _ReviewPageState();
@@ -29,6 +32,7 @@ class _ReviewPageState extends State<ReviewPage> {
   int _period = 0;
   DateTimeRange? _custom;
   late Set<String> _projects = {...widget.projects};
+  late Set<String> _persons = {...widget.persons};
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +42,15 @@ class _ReviewPageState extends State<ReviewPage> {
     final (label, from, to) = _custom != null
         ? ('自定义', _custom!.start, _custom!.end.add(const Duration(days: 1)))
         : periods[_period];
-    final r = buildReport(app.notes, from, to, projectIds: _projects, title: '$label回顾');
+    final who = _persons.map((id) => app.repo.person(id)?.name ?? '').where((n) => n.isNotEmpty).join('、');
+    final r = buildReport(
+      app.notes,
+      from,
+      to,
+      projectIds: _projects,
+      personIds: _persons,
+      title: '${who.isEmpty ? '' : '$who · '}$label回顾',
+    );
     final weekly = _custom == null && _period <= 2;
     final extras = weekly ? weeklyExtras(app.notes) : null;
     final scheme = Theme.of(context).colorScheme;
@@ -102,6 +114,14 @@ class _ReviewPageState extends State<ReviewPage> {
                   onPressed: () async {
                     final p = await pickProjects(context, selected: _projects);
                     if (p != null) setState(() => _projects = p);
+                  },
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.person_outline, size: 16),
+                  label: Text(who.isEmpty ? '所有人' : '只看 $who'),
+                  onPressed: () async {
+                    final p = await pickPersons(context, selected: _persons, title: '只看与谁有关的（学生、合作者）');
+                    if (p != null) setState(() => _persons = p);
                   },
                 ),
               ],

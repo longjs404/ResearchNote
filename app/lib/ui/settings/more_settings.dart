@@ -7,6 +7,7 @@ import 'package:open_filex/open_filex.dart';
 import '../../core/health.dart';
 import '../../core/repo.dart';
 import '../../core/util.dart';
+import '../../services/calendar_sync.dart';
 import '../../services/reminders.dart';
 import '../common.dart';
 import '../pages/search_page.dart';
@@ -52,7 +53,7 @@ class _RemindersSettingsPageState extends State<RemindersSettingsPage> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('提醒')),
+      appBar: AppBar(title: const Text('提醒与日历')),
       body: MaxWidth(
         width: 640,
         child: ListView(
@@ -128,9 +129,95 @@ class _RemindersSettingsPageState extends State<RemindersSettingsPage> {
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ],
+            if (CalendarSync.supported) const _CalendarSyncTile(),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 同步到手机日历（安卓）：会议、截止日、成果节点写进系统日历，提醒交给日历（荣耀、华为等手机上更可靠）。
+class _CalendarSyncTile extends StatefulWidget {
+  const _CalendarSyncTile();
+
+  @override
+  State<_CalendarSyncTile> createState() => _CalendarSyncTileState();
+}
+
+class _CalendarSyncTileState extends State<_CalendarSyncTile> {
+  Future<void> _enable() async {
+    final app = appOf(context, listen: false);
+    if (!await app.native.calendarPermission(request: true)) {
+      if (mounted) toast(context, '没有日历权限：请在系统设置里允许 ResearchNote 读写日历');
+      return;
+    }
+    final cals = await app.native.listCalendars();
+    if (!mounted) return;
+    if (cals.isEmpty) {
+      toast(context, '手机上没有可写入的日历');
+      return;
+    }
+    final pick = await showDialog<(int, String, String)>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: const Text('同步到哪个日历'),
+        children: [
+          for (final cal in cals)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, cal),
+              child: ListTile(title: Text(cal.$2), subtitle: Text(cal.$3)),
+            ),
+        ],
+      ),
+    );
+    if (pick == null || !mounted) return;
+    app.calendar.choose(pick.$1, pick.$2);
+    final msg = await app.calendar.sync(app.notes, meetingReminder: app.reminders.config.meetingMinutes);
+    if (mounted) {
+      toast(context, msg);
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = appOf(context);
+    final c = app.calendar;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader('同步到手机日历'),
+        SwitchListTile(
+          title: const Text('把会议、截止日、成果节点写进手机日历'),
+          subtitle: Text(
+            c.enabled
+                ? (c.status.isEmpty ? '同步到“${c.calendarName}”' : c.status)
+                : '用系统日历提醒（荣耀、华为等手机上比应用通知更可靠）；在 ResearchNote 里改，日历跟着变',
+          ),
+          value: c.enabled,
+          onChanged: (v) async {
+            if (v) {
+              await _enable();
+            } else {
+              await c.disable();
+              if (mounted) setState(() {});
+            }
+          },
+        ),
+        if (c.enabled)
+          ListTile(
+            leading: const Icon(Icons.sync),
+            title: const Text('现在同步一次'),
+            onTap: () async {
+              final msg = await c.sync(app.notes, meetingReminder: app.reminders.config.meetingMinutes);
+              if (context.mounted) {
+                toast(context, msg);
+                setState(() {});
+              }
+            },
+          ),
+      ],
     );
   }
 }

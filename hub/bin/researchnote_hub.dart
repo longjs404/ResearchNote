@@ -10,7 +10,11 @@ const _help = '''
 ResearchNote Hub —— 在 24 小时开机的电脑上保存同步数据，经 Tailscale（或局域网）提供给手机和其他电脑。
 
 用法：ResearchNoteHub.exe [选项]
-  （不带选项）        启动 Hub；第一次运行会在 exe 旁边生成 ResearchNoteHub.json（含随机令牌）
+  （不带选项）        启动 Hub，并在浏览器里打开管理页（状态、二维码、端口、OSS 等都在网页里改）；
+                      第一次运行会在 exe 旁边生成 ResearchNoteHub.json（含随机令牌）
+  --port <端口>       改用这个端口（会保存到配置文件）
+  --no-browser        不自动打开管理页
+  --background        后台运行（开机自启时用，不打开浏览器）
   --code              只显示连接码和二维码，然后退出
   --startup-on        开机自动在后台启动（不显示窗口，日志写到 hub.log）
   --startup-off       取消开机自动启动
@@ -41,6 +45,17 @@ Future<void> main(List<String> args) async {
   final app = HubApp(base);
   final ci = args.indexOf('--config');
   final created = app.loadConfig(ci >= 0 && ci + 1 < args.length ? args[ci + 1] : null);
+  final pi = args.indexOf('--port');
+  if (pi >= 0 && pi + 1 < args.length) {
+    final port = int.tryParse(args[pi + 1]);
+    if (port == null || port < 1024 || port > 65535) {
+      stdout.writeln('端口要在 1024～65535 之间');
+      exitCode = 2;
+      return;
+    }
+    app.config.port = port;
+    app.saveConfig();
+  }
 
   if (args.contains('--startup-on')) {
     if (!Platform.isWindows) {
@@ -67,7 +82,9 @@ Future<void> main(List<String> args) async {
   if (urls.every((u) => u.contains('127.0.0.1'))) {
     stdout.writeln('（没有找到 Tailscale 或局域网地址：请确认 Tailscale 已登录；也可以在配置文件 extra_urls 里写 MagicDNS 名称）');
   }
-  stdout.writeln('OSS 镜像：${app.config.oss == null ? '未设置（在配置文件的 oss 一节填写后重启）' : '${app.config.oss!.bucket} / ${app.config.oss!.prefix}，每 ${app.config.mirrorSeconds} 秒'}');
+  stdout.writeln(
+    'OSS 镜像：${app.config.oss == null ? '未设置（可以在管理页里填写）' : '${app.config.oss!.bucket} / ${app.config.oss!.prefix}，每 ${app.config.mirrorSeconds} 秒'}',
+  );
   if (Platform.isWindows) {
     stdout.writeln('开机自启：${WindowsStartup.installed ? '已开启' : '未开启（运行 ResearchNoteHub.exe --startup-on 开启）'}');
   }
@@ -91,7 +108,9 @@ Future<void> main(List<String> args) async {
     return;
   }
   stdout.writeln('');
+  stdout.writeln('管理页：${app.adminUrl}（在这台电脑的浏览器里打开；改端口、OSS、令牌、开机自启都在这里）');
   stdout.writeln('Hub 正在运行。关闭此窗口或按 Ctrl+C 停止。');
+  if (!args.contains('--no-browser') && !args.contains('--background')) unawaited(app.openAdmin());
   final done = Completer<void>();
   void quit(ProcessSignal _) {
     if (!done.isCompleted) done.complete();

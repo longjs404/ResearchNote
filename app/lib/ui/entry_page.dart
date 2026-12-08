@@ -4,19 +4,31 @@ import '../ai/prompts.dart';
 import '../app_state.dart';
 import '../core/history.dart';
 import '../core/model.dart';
+import '../core/quick_parse.dart';
 import '../core/util.dart';
 import 'ai_ui.dart';
 import 'common.dart';
+import 'pages/daily_page.dart';
 import 'pages/meeting_page.dart';
 import 'pages/papers_page.dart';
+import 'pages/person_page.dart';
+import 'pages/projects_page.dart';
 import 'theme.dart';
 import 'widgets/attachments.dart';
 import 'widgets/audio_ui.dart';
 import 'widgets/entry_tile.dart';
+import 'widgets/files.dart';
 import 'widgets/pickers.dart';
 
-Future<void> openEntry(BuildContext context, String id) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => EntryPage(entryId: id)));
+/// 打开一条记录；每天的日志直接打开那天的日志页。
+Future<void> openEntry(BuildContext context, String id) {
+  if (id.startsWith('day-')) {
+    final d = parseDay(id.substring(4));
+    if (d != null) return openDaily(context, day: d);
+  }
+  appOf(context, listen: false).settings.touchRecent('entry:$id');
+  return Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => EntryPage(entryId: id)));
+}
 
 /// 一条记录的详情：改类型、正文、状态、人物和项目、答案、附件；能回到原会议看上下文。
 class EntryPage extends StatefulWidget {
@@ -294,6 +306,31 @@ class _EntryPageState extends State<EntryPage> {
                   ),
                 ),
               ),
+            if (e.kind == Kind.milestone || e.kind == Kind.action)
+              row(
+                '计划开始',
+                Wrap(
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ActionChip(
+                      avatar: const Icon(Icons.play_arrow_outlined, size: 18),
+                      label: Text(e.start.isEmpty ? '未设置（甘特图上从记下的那天算）' : e.start),
+                      onPressed: () async {
+                        final d = await pickDay(context, e.start);
+                        if (d != null) app.notes.updateEntry(e.id, {'start': d});
+                      },
+                    ),
+                    if (e.start.isNotEmpty)
+                      IconButton(
+                        tooltip: '清除开始日期',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => app.notes.updateEntry(e.id, {'start': ''}),
+                        icon: const Icon(Icons.close, size: 18),
+                      ),
+                  ],
+                ),
+              ),
             if (e.kind == Kind.action) ...[
               row(
                 '负责人',
@@ -324,6 +361,18 @@ class _EntryPageState extends State<EntryPage> {
                 ),
               ),
             ],
+            if ((e.kind == Kind.action || e.kind == Kind.milestone) && e.due.isNotEmpty && e.open)
+              Padding(
+                padding: const EdgeInsets.only(left: 72),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => addDueToCalendar(context, e),
+                    icon: const Icon(Icons.event_available, size: 18),
+                    label: const Text('加入手机 / 电脑日历'),
+                  ),
+                ),
+              ),
             row(
               '人物',
               Wrap(
@@ -331,7 +380,14 @@ class _EntryPageState extends State<EntryPage> {
                 runSpacing: 4,
                 children: [
                   for (final p in persons)
-                    Chip(label: Text('@${lk.personName(p)}'), visualDensity: VisualDensity.compact),
+                    ActionChip(
+                      label: Text('@${lk.personName(p)}'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        _saveText();
+                        openPerson(context, p);
+                      },
+                    ),
                   ActionChip(
                     avatar: const Icon(Icons.edit, size: 16),
                     label: const Text('选择'),
@@ -350,7 +406,14 @@ class _EntryPageState extends State<EntryPage> {
                 runSpacing: 4,
                 children: [
                   for (final p in projects)
-                    Chip(label: Text(app.repo.projectPath(p)), visualDensity: VisualDensity.compact),
+                    ActionChip(
+                      label: Text(app.repo.projectPath(p)),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        _saveText();
+                        openProject(context, p);
+                      },
+                    ),
                   ActionChip(
                     avatar: const Icon(Icons.edit, size: 16),
                     label: const Text('选择'),
@@ -397,7 +460,11 @@ class _EntryPageState extends State<EntryPage> {
                       alignment: Alignment.centerLeft,
                       child: ActionChip(
                         avatar: const Icon(Icons.groups_outlined, size: 18),
-                        label: Text('${meeting.displayTitle}${_sectionName(meeting, e.section)}'),
+                        label: Text(
+                          '${meeting.displayTitle}'
+                          '${e.reporter.isEmpty ? '' : ' · ${lk.personName(e.reporter)}汇报'}'
+                          '${_sectionName(meeting, e.section)}',
+                        ),
                         onPressed: () {
                           _saveText();
                           openMeeting(context, meeting.id, highlight: e.id);
@@ -447,13 +514,7 @@ class _EntryPageState extends State<EntryPage> {
                     label: const Text('据此建一个行动'),
                     onPressed: () {
                       _saveText();
-                      final id = app.notes.addEntry(
-                        kind: Kind.action,
-                        body: _body.text,
-                        owner: app.notes.meId,
-                        projects: projects,
-                        persons: persons,
-                      );
+                      final id = app.notes.derive(e.id, Kind.action, _body.text, owner: app.notes.meId);
                       app.notes.setStatus(e.id, 'developing');
                       openEntry(context, id);
                     },
@@ -477,6 +538,38 @@ class _EntryPageState extends State<EntryPage> {
                 ],
               ),
             ],
+            if (e.kind != Kind.answer && !e.id.startsWith('day-')) ...[
+              const Divider(height: 24),
+              Text('下一步', style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final k in switch (e.kind) {
+                    Kind.question => const [Kind.decision, Kind.action],
+                    Kind.decision => const [Kind.action, Kind.milestone],
+                    Kind.idea => const [Kind.question, Kind.decision],
+                    Kind.action => const [Kind.milestone, Kind.action],
+                    Kind.milestone => const [Kind.action],
+                    _ => const [Kind.question, Kind.decision, Kind.action],
+                  })
+                    OutlinedButton.icon(
+                      icon: Icon(kindIcon(k), size: 18, color: kindColor(k, Theme.of(context).brightness)),
+                      label: Text(switch ((e.kind, k)) {
+                        (Kind.action, Kind.action) => '后续行动',
+                        (_, Kind.decision) => '形成决定',
+                        (_, Kind.action) => '落实为行动',
+                        (_, Kind.milestone) => '记为成果',
+                        (_, Kind.question) => '引出问题',
+                        _ => k.label,
+                      }),
+                      onPressed: () => _derive(e, k),
+                    ),
+                ],
+              ),
+            ],
+            _Chain(entry: e),
             _Related(entry: e),
             const Divider(height: 24),
             SwitchListTile(
@@ -529,10 +622,63 @@ class _EntryPageState extends State<EntryPage> {
   }
 
   String _sectionName(Meeting m, String sectionId) {
-    for (final s in m.sections) {
+    for (final s in [...m.sections, ...m.reportBoxes]) {
       if (s.id == sectionId) return ' · ${s.name}';
     }
     return '';
+  }
+
+  /// 由这条转出下一步：问题 → 决定 / 行动，决定 → 行动 / 成果，想法 → 行动……两条互相链接，人物和课题沿用。
+  Future<void> _derive(Entry e, Kind kind) async {
+    _saveText();
+    final app = appOf(context, listen: false);
+    final title = switch ((e.kind, kind)) {
+      (_, Kind.decision) => '形成决定',
+      (_, Kind.action) => '落实为行动',
+      (_, Kind.milestone) => '记为成果',
+      (_, Kind.question) => '提出问题',
+      _ => '转成${kind.label}',
+    };
+    final text = await promptText(
+      context,
+      title,
+      initial: e.body,
+      multiline: true,
+      ok: '建立',
+      hint: switch (kind) {
+        Kind.decision => '决定了什么（理由可以在新的一条里补）',
+        Kind.action => '要做什么；正文里写“周五前”会自动记截止日',
+        Kind.milestone => '达成了什么成果',
+        _ => '',
+      },
+    );
+    if (text == null || text.trim().isEmpty || !mounted) return;
+    final parsed = parseQuick(text, detectDue: kind == Kind.action || kind == Kind.milestone);
+    final id = app.notes.derive(
+      e.id,
+      kind,
+      parsed.body.isEmpty ? text.trim() : parsed.body,
+      due: parsed.due,
+      owner: kind == Kind.action && (e.kind == Kind.idea || e.owner == app.notes.meId) ? app.notes.meId : '',
+      rationale: parsed.rationale,
+    );
+    var extra = '';
+    if (e.kind == Kind.question && kind == Kind.decision && e.open) {
+      app.notes.setStatus(e.id, 'resolved');
+      extra = '，问题标为已解决';
+    } else if (e.kind == Kind.idea && e.status == 'new') {
+      app.notes.setStatus(e.id, 'developing');
+      extra = '，想法标为推进中';
+    } else if (e.kind == Kind.action && kind == Kind.milestone && e.open) {
+      app.notes.setStatus(e.id, 'done');
+      extra = '，行动标为完成';
+    }
+    if (!mounted) return;
+    toast(
+      context,
+      '已建立${kind.label}$extra',
+      action: SnackBarAction(label: '打开', onPressed: () => openEntry(context, id)),
+    );
   }
 
   Future<void> _moveToMeeting(Entry e) async {
@@ -870,4 +1016,32 @@ Future<void> showEntityHistory(BuildContext context, String etype, String id) {
       ],
     ),
   );
+}
+
+/// 由…转来 / 后续：问题 → 决定 → 行动 → 成果，这条记录在链条上的前后。
+class _Chain extends StatelessWidget {
+  const _Chain({required this.entry});
+
+  final Entry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = appOf(context);
+    final from = app.repo.derivedFrom(entry.id);
+    final next = app.repo.followUps(entry.id);
+    if (from.isEmpty && next.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (from.isNotEmpty) ...[
+          const SectionHeader('由这些转来', padding: EdgeInsets.only(top: 12)),
+          for (final e in from) EntryTile(e, dense: true),
+        ],
+        if (next.isNotEmpty) ...[
+          SectionHeader('后续（${next.length}）', padding: const EdgeInsets.only(top: 12)),
+          for (final e in next) EntryTile(e, dense: true),
+        ],
+      ],
+    );
+  }
 }

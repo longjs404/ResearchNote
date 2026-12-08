@@ -54,8 +54,10 @@ class _HubSettingsPageState extends State<HubSettingsPage> {
                 title: Text('两种运行方式'),
                 subtitle: Text(
                   '1）在这里开启：ResearchNote 开着时 Hub 就在运行。\n'
-                  '2）24 小时运行：把发布包里的 ResearchNoteHub.exe 放到口袋盘那台电脑上，双击运行；'
-                  '运行一次 ResearchNoteHub.exe --startup-on 设为开机后台自启。两种方式用同一个端口，选一种即可。',
+                  '2）24 小时运行：把发布包里的 ResearchNoteHub.exe 放到口袋盘那台电脑上，双击运行，'
+                  '会自动打开它的管理页（浏览器里 http://127.0.0.1:端口/admin）：运行状态、连接码和二维码、'
+                  '改端口、连过的设备、存储用量、OSS 镜像、开机自启都在那里设置。'
+                  '两种方式默认用同一个端口，同时开时把其中一个换个端口。',
                 ),
               ),
             ),

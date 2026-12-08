@@ -8,6 +8,10 @@ import '../../services/recorder.dart';
 import '../common.dart';
 import '../entry_page.dart';
 import '../theme.dart';
+import '../pages/meeting_page.dart';
+import '../pages/papers_page.dart';
+import '../pages/person_page.dart';
+import '../pages/projects_page.dart';
 import 'audio_ui.dart';
 
 /// 一次构建内共用的人物、项目、会议名称表（按数据版本缓存）。
@@ -72,8 +76,10 @@ class EntryTile extends StatelessWidget {
     final e = entry;
     final scheme = Theme.of(context).colorScheme;
     final kc = kindColor(e.kind, Theme.of(context).brightness);
-    final persons = app.repo.entryPersons(e.id).map(lk.personName).where((n) => n.isNotEmpty).toList();
-    final projects = app.repo.entryProjects(e.id).map(lk.projectName).where((n) => n.isNotEmpty).toList();
+    final personIds = app.repo.entryPersons(e.id).where((id) => lk.personName(id).isNotEmpty).toList();
+    final projectIds = app.repo.entryProjects(e.id).where((id) => lk.projectName(id).isNotEmpty).toList();
+    final projects = projectIds.map(lk.projectName).toList();
+    final reporter = e.reporter.isNotEmpty ? lk.personName(e.reporter) : '';
     final m = showContext ? lk.meeting(e.meeting) : null;
     final speaker = e.speaker.isNotEmpty ? lk.personName(e.speaker) : '';
     final owner = e.owner.isNotEmpty ? lk.personName(e.owner) : '';
@@ -86,17 +92,33 @@ class EntryTile extends StatelessWidget {
       if (statusDefs.containsKey(e.kind) && e.kind != Kind.decision)
         Pill(e.statusText, color: e.open ? kc : scheme.outline),
       if (e.kind == Kind.decision && e.status == 'revised') Pill('已调整', color: scheme.outline),
-      if (owner.isNotEmpty) Pill('负责：$owner', icon: Icons.person_outline, color: scheme.secondary),
+      if (owner.isNotEmpty)
+        Pill(
+          '负责：$owner',
+          icon: Icons.person_outline,
+          color: scheme.secondary,
+          onTap: () => openPerson(context, e.owner),
+        ),
+      if (reporter.isNotEmpty && showContext)
+        Pill(
+          '$reporter汇报',
+          icon: Icons.record_voice_over_outlined,
+          color: scheme.tertiary,
+          onTap: () => openPerson(context, e.reporter),
+        ),
       if (e.due.isNotEmpty)
         Pill(
           e.kind == Kind.milestone && e.open ? '目标 ${describeDay(e.due)}' : dueLabel(e.due),
           icon: Icons.event,
           color: e.open && isOverdue(e.due) ? scheme.error : scheme.secondary,
         ),
-      for (final p in persons) Pill('@$p', color: scheme.tertiary),
-      for (final p in projects) Pill('#$p', color: scheme.primary),
+      for (final id in personIds)
+        Pill('@${lk.personName(id)}', color: scheme.tertiary, onTap: () => openPerson(context, id)),
+      for (final id in projectIds)
+        Pill('#${lk.projectName(id)}', color: scheme.primary, onTap: () => openProject(context, id)),
       for (final t in e.tagList.where((t) => !projects.contains(t))) Pill('#$t', color: scheme.outline),
-      for (final p in papers) Pill(p.short, icon: Icons.article_outlined, color: scheme.primary),
+      for (final p in papers)
+        Pill(p.short, icon: Icons.article_outlined, color: scheme.primary, onTap: () => openPaper(context, p.id)),
       if (e.share) Pill('可分享', icon: Icons.ios_share, color: scheme.secondary),
       if (e.noai) Pill('不发给 AI', icon: Icons.lock_outline, color: scheme.outline),
       if (voicePending)
@@ -189,11 +211,19 @@ class EntryTile extends StatelessWidget {
                           children: [
                             ...meta,
                             if (showContext)
-                              Text(
-                                m != null
-                                    ? '${m.displayTitle} · ${fmtShort(e.createdTime, withTime: false)}'
-                                    : fmtShort(e.createdTime),
-                                style: TextStyle(fontSize: 11.5, color: scheme.outline),
+                              InkWell(
+                                onTap: m == null ? null : () => openMeeting(context, m.id, highlight: e.id),
+                                child: Text(
+                                  m != null
+                                      ? '${m.displayTitle} · ${fmtShort(e.createdTime, withTime: false)}'
+                                      : fmtShort(e.createdTime),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: m != null ? scheme.primary : scheme.outline,
+                                    decoration: m != null ? TextDecoration.underline : null,
+                                    decorationColor: scheme.primary.withValues(alpha: 0.4),
+                                  ),
+                                ),
                               ),
                           ],
                         ),

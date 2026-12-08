@@ -175,6 +175,17 @@ class LocalSettings {
 
   String get meetingView => get<String>('meeting_view', 'sections');
   set meetingView(String v) => set('meeting_view', v);
+
+  /// 最近打开的（搜索页空着时列出来）：'entry:id' 'meeting:id' 'person:id' 'project:id'，新的在前。
+  List<String> get recent => [for (final v in get<List<dynamic>>('recent', const [])) '$v'];
+
+  void touchRecent(String key) {
+    final list = recent;
+    if (list.isNotEmpty && list.first == key) return;
+    list.remove(key);
+    list.insert(0, key);
+    set('recent', list.take(24).toList());
+  }
 }
 
 String newRandomToken() {

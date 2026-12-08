@@ -10,12 +10,15 @@ import '../widgets/sync_badge.dart';
 import 'calendar_page.dart';
 import 'import_page.dart';
 import 'inbox_page.dart';
-import 'kind_pages.dart';
+import 'daily_page.dart';
+import 'gantt_page.dart';
+import 'items_page.dart';
 import 'papers_page.dart';
 import 'review_page.dart';
 import 'search_page.dart';
+import 'series_page.dart';
 
-/// 手机上的“更多”：收件箱、各分区、搜索、周回顾、设置。
+/// 手机上的“更多”：收件箱、日志、日历、甘特图、看板、会议系列、文献、回顾、设置。
 class MorePage extends StatelessWidget {
   const MorePage({super.key});
 
@@ -38,27 +41,10 @@ class MorePage extends StatelessWidget {
             onTap: () => go(const InboxPage()),
           ),
           ListTile(
-            leading: const Icon(Icons.help_outline),
-            title: const Text('问题'),
-            trailing: Text('$openQ 待问'),
-            onTap: () => go(const QuestionsPage()),
-          ),
-          ListTile(
-            leading: const Icon(Icons.lightbulb_outline),
-            title: const Text('我的想法'),
-            onTap: () => go(const IdeasPage()),
-          ),
-          ListTile(
-            leading: const Icon(Icons.task_alt),
-            title: const Text('行动'),
-            trailing: Text('$openA 未完成'),
-            onTap: () => go(const ActionsPage()),
-          ),
-          ListTile(leading: const Icon(Icons.gavel), title: const Text('决定'), onTap: () => go(const DecisionsPage())),
-          ListTile(
-            leading: const Icon(Icons.emoji_events_outlined),
-            title: const Text('成果与里程碑'),
-            onTap: () => go(const MilestonesPage()),
+            leading: const Icon(Icons.event_note_outlined),
+            title: const Text('科研日志'),
+            subtitle: const Text('每天一页：当天做了什么、会议、记下的和完成的'),
+            onTap: () => openDaily(context),
           ),
           const Divider(),
           ListTile(
@@ -66,6 +52,24 @@ class MorePage extends StatelessWidget {
             title: const Text('日历'),
             subtitle: const Text('会议、到期、计划'),
             onTap: () => go(const CalendarPage()),
+          ),
+          ListTile(
+            leading: const Icon(Icons.view_timeline_outlined),
+            title: const Text('甘特图'),
+            subtitle: Text('课题起止、行动计划、成果节点${openA > 0 ? ' · 我有 $openA 项行动未完成' : ''}'),
+            onTap: () => go(const GanttPage()),
+          ),
+          ListTile(
+            leading: const Icon(Icons.view_kanban_outlined),
+            title: const Text('看板'),
+            subtitle: Text('行动、问题、想法按状态分列，拖动改状态${openQ > 0 ? ' · $openQ 个问题待问' : ''}'),
+            onTap: () => go(const KanbanPage()),
+          ),
+          ListTile(
+            leading: const Icon(Icons.event_repeat),
+            title: const Text('会议系列'),
+            subtitle: const Text('每周组会、隔周一对一：固定时间、汇报轮值、自动排会'),
+            onTap: () => openSeriesList(context),
           ),
           ListTile(
             leading: const Icon(Icons.article_outlined),

@@ -16,18 +16,27 @@ import '../widgets/sync_badge.dart';
 import 'meeting_page.dart';
 import 'new_meeting_page.dart';
 import 'review_page.dart';
+import 'gantt_page.dart';
+import 'items_page.dart';
+import 'manuscripts_page.dart';
 
-Future<void> openProject(BuildContext context, String id) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProjectPage(projectId: id)));
+Future<void> openProject(BuildContext context, String id) {
+  appOf(context, listen: false).settings.touchRecent('project:$id');
+  return Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProjectPage(projectId: id)));
+}
 
 Future<void> openProjectEditor(BuildContext context, String id) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProjectEditPage(projectId: id)));
 
 Future<void> createProjectFlow(BuildContext context, {String parent = '', String kind = 'project'}) async {
   final app = appOf(context, listen: false);
-  final name = await promptText(context, parent.isEmpty ? '新建${projectKinds[kind]}' : '新建下级', hint: '名称');
+  final name = await promptText(
+    context,
+    parent.isEmpty ? '新建${projectKinds[kind]}' : '新建下级${projectKinds[kind]}',
+    hint: kind == 'paper' ? '论文题目（可以先写暂定题目）' : '名称',
+  );
   if (name == null || name.trim().isEmpty || !context.mounted) return;
-  final id = app.notes.createProject(name: name, parent: parent, kind: parent.isEmpty ? kind : 'project');
+  final id = app.notes.createProject(name: name, parent: parent, kind: kind);
   openProject(context, id);
 }
 
@@ -82,7 +91,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
                 color: p.archived ? Theme.of(context).colorScheme.outline : null,
               ),
             ),
-            subtitle: Text([p.kindLabel, if (p.status != 'active') projectStatuses[p.status] ?? p.status].join(' · ')),
+            subtitle: Text([p.kindLabel, if (p.status != 'active') p.statusLabel].join(' · ')),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -120,6 +129,16 @@ class _ProjectsPageState extends State<ProjectsPage> {
         title: const Text('课题'),
         actions: [
           IconButton(
+            tooltip: '甘特图',
+            icon: const Icon(Icons.view_timeline_outlined),
+            onPressed: () => openGantt(context),
+          ),
+          IconButton(
+            tooltip: '稿件看板（论文进度）',
+            icon: const Icon(Icons.description_outlined),
+            onPressed: () => openManuscripts(context),
+          ),
+          IconButton(
             tooltip: _archived ? '隐藏已归档' : '显示已归档',
             icon: Icon(_archived ? Icons.archive : Icons.archive_outlined),
             onPressed: () => setState(() => _archived = !_archived),
@@ -136,6 +155,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
               children: [
                 SimpleDialogOption(onPressed: () => Navigator.pop(c, 'area'), child: const Text('研究方向（最上层）')),
                 SimpleDialogOption(onPressed: () => Navigator.pop(c, 'project'), child: const Text('项目')),
+                SimpleDialogOption(onPressed: () => Navigator.pop(c, 'paper'), child: const Text('论文（跟踪写作、投稿、审稿、返修）')),
               ],
             ),
           );
@@ -276,6 +296,22 @@ class _ProjectPageState extends State<ProjectPage> {
                         label: const Text('开项目会'),
                         onPressed: () => startNewMeeting(context, projects: {p.id}, mtype: '项目会'),
                       ),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.view_timeline_outlined),
+                        label: const Text('甘特图'),
+                        onPressed: () => openGantt(
+                          context,
+                          projectIds: _withSub ? app.repo.withDescendants({p.id}) : {p.id},
+                          title: '${p.name} · 甘特图',
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.view_kanban_outlined),
+                        label: const Text('行动看板'),
+                        onPressed: () =>
+                            Navigator.of(context)
+                                .push(MaterialPageRoute<void>(builder: (_) => KanbanPage(projectId: p.id))),
+                      ),
                       FilterChip(
                         label: const Text('包含下级项目'),
                         selected: _withSub,
@@ -289,7 +325,7 @@ class _ProjectPageState extends State<ProjectPage> {
                       children: [
                         ListTile(
                           title: Text(
-                            '${p.kindLabel} · ${projectStatuses[p.status] ?? p.status}${p.archived ? ' · 已归档' : ''}${p.noai ? ' · 不发给 AI' : ''}',
+                            '${p.kindLabel} · ${p.statusLabel}${p.archived ? ' · 已归档' : ''}${p.noai ? ' · 不发给 AI' : ''}',
                           ),
                           subtitle: p.aliases.isEmpty ? null : Text('别名：${p.aliases}'),
                         ),
@@ -321,12 +357,22 @@ class _ProjectPageState extends State<ProjectPage> {
                         onTap: () => showConflict(context, ET.project, p.id, 'description'),
                       ),
                     ),
+                  if (p.isManuscript) _ManuscriptProgress(project: p),
                   _ProjectMilestones(projectId: p.id),
                   SectionHeader(
                     '下级（${children.length}）',
-                    trailing: TextButton(
-                      onPressed: () => createProjectFlow(context, parent: p.id),
-                      child: const Text('新建'),
+                    trailing: PopupMenuButton<String>(
+                      tooltip: '新建下级',
+                      onSelected: (k) => createProjectFlow(context, parent: p.id, kind: k),
+                      itemBuilder: (c) => const [
+                        PopupMenuItem(value: 'sub', child: Text('子课题')),
+                        PopupMenuItem(value: 'project', child: Text('项目')),
+                        PopupMenuItem(value: 'paper', child: Text('论文')),
+                      ],
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        child: Text('新建'),
+                      ),
                     ),
                   ),
                   for (final c in children)
@@ -521,7 +567,13 @@ class _ProjectEditPageState extends State<ProjectEditPage> {
                   ChoiceChip(
                     label: Text(e.value),
                     selected: _kind == e.key,
-                    onSelected: (_) => setState(() => _kind = e.key),
+                    onSelected: (_) => setState(() {
+                      _kind = e.key;
+                      final allowed = statusesForProjectKind(_kind);
+                      if (!allowed.containsKey(_status)) {
+                        _status = allowed.keys.first == 'idea' ? 'writing' : allowed.keys.first;
+                      }
+                    }),
                   ),
               ],
             ),
@@ -547,7 +599,7 @@ class _ProjectEditPageState extends State<ProjectEditPage> {
             Wrap(
               spacing: 6,
               children: [
-                for (final e in projectStatuses.entries)
+                for (final e in statusesForProjectKind(_kind).entries)
                   ChoiceChip(
                     label: Text(e.value),
                     selected: _status == e.key,
@@ -636,6 +688,66 @@ class _ProjectMilestones extends StatelessWidget {
         ),
         for (final e in list) EntryTile(e, dense: true, showContext: false),
       ],
+    );
+  }
+}
+
+/// 论文的进度条：构思 → 写作中 → … → 已发表，点一下改进度。
+class _ManuscriptProgress extends StatelessWidget {
+  const _ManuscriptProgress({required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = appOf(context, listen: false);
+    final keys = manuscriptStatuses.keys.where((k) => k != 'dropped').toList();
+    final cur = keys.indexOf(project.status);
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.description_outlined, size: 20),
+                const SizedBox(width: 8),
+                Expanded(child: Text('稿件进度：${project.statusLabel}', style: Theme.of(context).textTheme.titleSmall)),
+                TextButton(onPressed: () => openManuscripts(context), child: const Text('全部稿件')),
+              ],
+            ),
+            const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final (i, k) in keys.indexed) ...[
+                    if (i > 0) Icon(Icons.chevron_right, size: 16, color: scheme.outline),
+                    ChoiceChip(
+                      label: Text(manuscriptStatuses[k]!),
+                      selected: k == project.status,
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      avatar: cur > i ? Icon(Icons.check, size: 14, color: scheme.primary) : null,
+                      onSelected: (_) => app.notes.updateProject(project.id, {'status': k}),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (project.status == 'review' || project.status == 'revision')
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '审稿意见可以逐条记成“问题”，修改计划记成“行动”并设截止日，都关联到这篇论文；回复信可在“导出决策日志”里找依据。',
+                  style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
