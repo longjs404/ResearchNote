@@ -69,6 +69,13 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="image/*"/>
             </intent-filter>
+            <!-- researchnote:// 链接：ReviewMe、HydroSpeak 等应用里点“在 ResearchNote 打开”（docs/LINKAGE.md 第 9 节） -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="researchnote"/>
+            </intent-filter>
         </activity>
         <service
             android:name=".RecordingService"
@@ -122,6 +129,15 @@
         </intent>
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE"/>
+        </intent>
+        <!-- 打开 ReviewMe、HydroSpeak 的链接 -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="reviewme"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="hydrospeak"/>
         </intent>
     </queries>
 </manifest>

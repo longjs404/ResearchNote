@@ -323,3 +323,47 @@ List<ChatMsg> reportPrompt(String material, String style) => [
     '请据此起草：${reportStyles[style] ?? style}。只用素材里有的事实，数字照抄素材；素材不足的部分用【待补充】标出。',
   ),
 ];
+
+/// 审稿意见太乱、规则拆不好时，让大模型拆成一条条。返回 JSON。
+List<ChatMsg> reviewSplitPrompt(String text) => [
+  const ChatMsg.system(
+    'You split peer-review reports into individual comments for a point-by-point response letter. '
+    'Copy the reviewers\' wording exactly; never summarise, merge or invent comments.',
+  ),
+  ChatMsg.user(
+    '下面是一篇稿件收到的审稿意见（可能包含编辑的信、多位审稿人、Major/Minor 分组）：\n"""\n'
+    '${text.length > 30000 ? text.substring(0, 30000) : text}\n"""\n\n'
+    '请按原文顺序拆成需要逐条回复的意见：每条一个要点，原文照抄（去掉开头的编号），称呼、落款和客套话不要。'
+    'reviewer 写 Editor、Reviewer 1、Reviewer 2 这样的名字（中文审稿意见写 编辑、审稿人1），group 写审稿人自己的分组名（没有就空）。\n'
+    '用 JSON 回复：{"items":[{"reviewer":"Reviewer 1","group":"Major comments","text":"意见原文"}]}',
+  ),
+];
+
+/// 起草一条审稿意见的回复：依据我写的要点、已做的修改、这篇论文的决定（附理由）和相关讨论。
+List<ChatMsg> rebuttalPrompt(
+  Notes notes, {
+  required String paper,
+  required String comment,
+  String reviewer = '',
+  String draft = '',
+  String changes = '',
+  List<Entry> decisions = const [],
+  List<Entry> related = const [],
+  bool english = true,
+}) => [
+  const ChatMsg.system(
+    'You help a hydrometeorology researcher answer peer-review comments point by point. '
+    'Be polite, specific and concise: acknowledge the point in one sentence, answer the scientific question directly, '
+    'then state what was changed in the manuscript. Use only facts from the material provided; never invent analyses, '
+    'results, references or line numbers. Mark anything the author still has to fill in with 【待补充】.',
+  ),
+  ChatMsg.user(
+    '论文：$paper\n${reviewer.isEmpty ? '' : '审稿人：$reviewer\n'}\n审稿意见：\n"""\n$comment\n"""\n\n'
+    '${draft.trim().isEmpty ? '' : '我想回复的要点（可能是中文、不完整）：\n${draft.trim()}\n\n'}'
+    '${changes.trim().isEmpty ? '' : '稿件里已经做的修改：\n${changes.trim()}\n\n'}'
+    '${decisions.isEmpty ? '' : '这篇论文作过的决定和理由（可以作为回复依据）：\n${formatEntries(notes, decisions)}\n'}'
+    '${related.isEmpty ? '' : '相关的讨论记录：\n${formatEntries(notes, related)}\n'}'
+    '请起草对这条意见的回复（${english ? '英文，学术回复信的语气' : '中文，正式、客气'}）：先一句致谢或回应，再正面回答，'
+    '最后说明稿件里的具体修改，修改位置不清楚的用【待补充】标出。只输出回复正文，不要标题和称呼。',
+  ),
+];

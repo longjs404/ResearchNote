@@ -5,9 +5,11 @@ import '../app_state.dart';
 import '../core/history.dart';
 import '../core/model.dart';
 import '../core/quick_parse.dart';
+import '../core/repeat.dart';
 import '../core/util.dart';
 import 'ai_ui.dart';
 import 'common.dart';
+import 'linkage_ui.dart';
 import 'pages/daily_page.dart';
 import 'pages/meeting_page.dart';
 import 'pages/papers_page.dart';
@@ -155,6 +157,10 @@ class _EntryPageState extends State<EntryPage> {
                   }
                 case 'restore':
                   app.notes.restoreEntry(e.id);
+                default:
+                  _saveText();
+                  final fresh = app.repo.entry(e.id);
+                  if (fresh != null) await handleEntryLinkMenu(context, v, fresh);
               }
             },
             itemBuilder: (c) => [
@@ -166,6 +172,7 @@ class _EntryPageState extends State<EntryPage> {
               PopupMenuItem(value: 'noai', child: Text(e.noai ? '允许发给 AI' : '不发给 AI（隐私）')),
               if (!e.deleted) const PopupMenuItem(value: 'delete', child: Text('删除')),
               if (e.deleted) const PopupMenuItem(value: 'restore', child: Text('恢复')),
+              ...entryLinkMenu(app, e),
             ],
           ),
         ],
@@ -360,6 +367,28 @@ class _EntryPageState extends State<EntryPage> {
                   ),
                 ),
               ),
+              row(
+                '重复',
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: PopupMenuButton<String>(
+                    tooltip: '周期行动：完成后自动排下一次',
+                    initialValue: e.repeat,
+                    onSelected: (v) => app.notes.updateEntry(e.id, {
+                      'repeat': v,
+                      if (v.isNotEmpty && e.due.isEmpty) 'due': todayKey(),
+                    }),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: '', child: Text('不重复')),
+                      for (final r in repeatRules.entries) PopupMenuItem(value: r.key, child: Text(r.value)),
+                    ],
+                    child: Chip(
+                      avatar: const Icon(Icons.repeat, size: 18),
+                      label: Text(e.repeat.isEmpty ? '不重复' : '${repeatLabel(e.repeat)}（完成后自动排下一次）'),
+                    ),
+                  ),
+                ),
+              ),
             ],
             if ((e.kind == Kind.action || e.kind == Kind.milestone) && e.due.isNotEmpty && e.open)
               Padding(
@@ -471,8 +500,13 @@ class _EntryPageState extends State<EntryPage> {
                         },
                       ),
                     )
-                  : Text('随手记（不属于会议）', style: TextStyle(color: scheme.onSurfaceVariant)),
+                  : Text(
+                      e.origin == 'repeat' ? '周期行动自动排出的下一次' : '随手记（不属于会议）',
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
             ),
+            if (sourceLinkChips(context, e) case final chips when chips.isNotEmpty)
+              row('出处', Wrap(spacing: 6, runSpacing: 4, children: chips)),
             row('记录于', Text(fmtDateTime(e.createdTime))),
             if (e.kind == Kind.question) ...[
               const Divider(height: 24),

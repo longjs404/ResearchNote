@@ -8,6 +8,7 @@ import '../../core/util.dart';
 import '../../services/reminders.dart';
 import '../ai_ui.dart';
 import '../capture.dart';
+import '../linkage_ui.dart';
 import '../common.dart';
 import '../entry_page.dart';
 import '../widgets/attachments.dart';
@@ -442,6 +443,7 @@ class _MeetingPageState extends State<MeetingPage> {
               else
                 PopupMenuItem(value: 'toggle', child: Text(m.live ? '结束会议' : '重新开始记录')),
               const PopupMenuItem(value: 'copy', child: Text('复制为 Markdown')),
+              ...meetingLinkMenu(app, m),
               const PopupMenuDivider(),
               const PopupMenuItem(value: 'delete', child: Text('删除会议')),
             ],
@@ -787,6 +789,7 @@ class _MeetingPageState extends State<MeetingPage> {
         final agenda = [for (final id in app.repo.agenda(m.id)) ?app.repo.entry(id)];
         final persons = app.repo.attendees(m.id).toSet()..remove(app.notes.meId);
         final open = app.repo.openQuestionsFor(personIds: persons, projectIds: app.repo.meetingProjects(m.id).toSet());
+        final toHydro = app.linkhub.canSend('hydrospeak', 'sentence');
         await runAi(
           context,
           title: '会前英语准备',
@@ -797,6 +800,13 @@ class _MeetingPageState extends State<MeetingPage> {
             {...agenda, ...open}.take(15).toList(),
             recent: entries.take(20).toList(),
           ),
+          saveLabel: '英文句子发到 HydroSpeak',
+          onSave: !toHydro
+              ? null
+              : (t) async {
+                  final n = sendEnglishPrep(app, m, t);
+                  if (mounted) toast(context, n == 0 ? '没有找到英文句子' : '已发 $n 句到 HydroSpeak 句子本，会前可以先练');
+                },
         );
       case 'photo':
         await capturePhoto(context, meeting: m.id);
@@ -839,6 +849,8 @@ class _MeetingPageState extends State<MeetingPage> {
           app.notes.deleteMeeting(m.id);
           if (mounted) Navigator.pop(context);
         }
+      default:
+        await handleMeetingLinkMenu(context, v, m);
     }
   }
 

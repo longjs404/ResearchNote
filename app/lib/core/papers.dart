@@ -249,8 +249,11 @@ String litDeskExport(Notes notes, {DateTime? now}) {
   final persons = {for (final p in repo.persons()) p.id: p.name};
   final list = <Map<String, Object?>>[];
   for (final p in repo.papers()) {
-    // 从 LitDesk 等软件发来的条目不再导出回去
-    final entries = [for (final e in repo.entriesOfPaper(p.id)) if (!const {'litdesk', 'hydrospeak', 'reviewme', 'linkhub'}.contains(e.origin)) e];
+    // 从 LitDesk 等软件发来的笔记和对比结论不再导出回去（发来的问题、行动是在这里跟进的，照常导出）
+    final entries = [
+      for (final e in repo.entriesOfPaper(p.id))
+        if (!(e.kind == Kind.note && const {'litdesk', 'hydrospeak', 'reviewme', 'interviewmate', 'linkhub'}.contains(e.origin))) e,
+    ];
     list.add({
       'id': p.id,
       'title': p.title,

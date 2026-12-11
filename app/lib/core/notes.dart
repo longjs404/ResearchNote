@@ -1,6 +1,7 @@
 import 'mentions.dart';
 import 'model.dart';
 import 'quick_parse.dart';
+import 'repeat.dart';
 import 'repo.dart';
 import 'store.dart';
 import 'templates.dart';
@@ -227,7 +228,7 @@ class Notes {
     store.update(ET.entry, id, {'kind': kind.name, 'status': defaultStatus(kind)});
   }
 
-  /// 改状态，并记下解决或完成的时间。
+  /// 改状态，并记下解决或完成的时间。周期行动完成时自动排好下一次。
   void setStatus(String id, String status) {
     final e = repo.entry(id);
     if (e == null) return;
@@ -235,7 +236,40 @@ class Notes {
     if (e.kind == Kind.question) fields['resolved_at'] = status == 'resolved' ? _now : 0;
     if (e.kind == Kind.action) fields['done_at'] = status == 'done' ? _now : 0;
     if (e.kind == Kind.milestone) fields['done_at'] = status == 'achieved' ? _now : 0;
-    store.update(ET.entry, id, fields);
+    store.db.tx(() {
+      store.update(ET.entry, id, fields);
+      if (e.kind == Kind.action && status == 'done' && e.repeat.isNotEmpty) nextOccurrence(e);
+    });
+  }
+
+  /// 周期行动的下一次：沿用正文、负责人、人物、课题、文献，截止日往后推一个周期，并链接到这一次。
+  /// ID 由这一次的 ID 和新截止日决定，两台设备同时完成、或者取消再完成，都不会排出两条。返回新记录的 ID。
+  String nextOccurrence(Entry e) {
+    final due = nextDue(e.repeat, e.due, now: store.clock.now());
+    final root = e.id.contains('~') ? e.id.substring(0, e.id.indexOf('~')) : e.id;
+    final id = '$root~$due';
+    if (store.rawRow(ET.entry, id) != null) return id;
+    store.db.tx(() {
+      store.create(ET.entry, {
+        'kind': Kind.action.name,
+        'body': e.body,
+        'owner': e.owner,
+        'due': due,
+        'repeat': e.repeat,
+        'status': defaultStatus(Kind.action),
+        'tags': e.tags,
+        'filed': true,
+        'origin': 'repeat',
+        'noai': e.noai,
+        'sort': _now.toDouble(),
+        'created': _now,
+      }, id: id);
+      store.setLinks(id, Rel.person, repo.entryPersons(e.id).toSet());
+      store.setLinks(id, Rel.project, repo.entryProjects(e.id).toSet());
+      store.setLinks(id, Rel.paper, repo.entryPapers(e.id).toSet());
+      store.setLink(id, Rel.from, e.id);
+    });
+    return id;
   }
 
   /// 设置关联的人物和项目；只要有了归属就移出收件箱。
@@ -535,7 +569,7 @@ class Notes {
       projects: projects,
       filed: filed,
       origin: origin,
-      extra: extra,
+      extra: {...extra, if (k == Kind.action && q.repeat.isNotEmpty) 'repeat': q.repeat},
     );
   }
 
