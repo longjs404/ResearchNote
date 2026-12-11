@@ -470,9 +470,23 @@ class LinkHubService extends ChangeNotifier {
     return null;
   }
 
+  /// 外壳还没开始监听时收到的链接（软件是被链接启动的），外壳启动后用 [takePending] 取走。
+  LinkTarget? _pending;
+
+  LinkTarget? takePending() {
+    final t = _pending;
+    _pending = null;
+    return t;
+  }
+
   void handleLink(String url) {
     final t = resolveLink(url);
-    if (t != null) _opens.add(t);
+    if (t == null) return;
+    if (_opens.hasListener) {
+      _opens.add(t);
+    } else {
+      _pending = t;
+    }
   }
 
   // ───────────────────────── 定时 ─────────────────────────

@@ -116,6 +116,12 @@ class _AppShellState extends State<AppShell> {
     _shareSub = app.native.shares.listen(_onShare);
     // LitDesk 等软件里点 researchnote:// 链接
     _linkSub = app.linkhub.opens.listen(_onLink);
+    final early = app.linkhub.takePending();
+    if (early != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onLink(early);
+      });
+    }
     // 点通知打开
     app.reminders.onOpen = _onNotification;
     app.reminders.launchPayload().then((p) {

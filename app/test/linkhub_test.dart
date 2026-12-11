@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:researchnote/app_state.dart';
 import 'package:researchnote/core/model.dart';
+import 'package:researchnote/services/linkhub.dart';
 
 /// 联动 LitDesk、HydroSpeak、ReviewMe（docs/LINKAGE.md）。
 void main() {
@@ -131,5 +132,20 @@ void main() {
     }));
     expect(hub.litDeskLink(paper), 'litdesk://paper?enl=5');
     expect(hub.library!.papers.length, 1);
+  });
+
+  test('被链接启动：外壳还没监听时收到的链接先存着，外壳启动后取走', () async {
+    final hub = app.linkhub;
+    final a = app.notes.addPaper({'title': 'Snow cover over the Tibetan Plateau', 'doi': '10.1000/snow'});
+    hub.handleLink('researchnote://paper?doi=10.1000/snow');
+    expect(hub.takePending(), (kind: 'paper', id: a));
+    expect(hub.takePending(), isNull);
+    final got = <LinkTarget>[];
+    final sub = hub.opens.listen(got.add);
+    hub.handleLink('researchnote://paper?doi=10.1000/snow');
+    await Future<void>.delayed(Duration.zero);
+    expect(got, [(kind: 'paper', id: a)]);
+    expect(hub.takePending(), isNull);
+    await sub.cancel();
   });
 }
