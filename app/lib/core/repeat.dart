@@ -7,6 +7,7 @@ const repeatRules = {
   'weekly': '每周',
   'biweekly': '每两周',
   'monthly': '每月',
+  'monthend': '每月底',
 };
 
 String repeatLabel(String rule) => repeatRules[rule] ?? '';
@@ -33,6 +34,9 @@ DateTime nextRepeat(String rule, DateTime from, {int anchorDay = 0}) {
       final day = anchorDay > 0 ? anchorDay : d.day;
       final last = DateTime(d.year, d.month + 2, 0).day;
       return DateTime(d.year, d.month + 1, day > last ? last : day);
+    case 'monthend':
+      final end = DateTime(d.year, d.month + 1, 0);
+      return d.isBefore(end) ? end : DateTime(d.year, d.month + 2, 0);
   }
   return d.add(const Duration(days: 7));
 }
@@ -82,7 +86,7 @@ String nextDue(String rule, String due, {DateTime? now}) {
     return (bi ? 'biweekly' : 'weekly', d, week.group(0)!.trim());
   }
   final monthEnd = RegExp(r'每(?:个)?月(?:底|末)').firstMatch(text);
-  if (monthEnd != null) return ('monthly', DateTime(today.year, today.month + 1, 0), monthEnd.group(0)!);
+  if (monthEnd != null) return ('monthend', DateTime(today.year, today.month + 1, 0), monthEnd.group(0)!);
   final month = RegExp(r'每(?:个)?月\s*(\d{1,2}|[一二三四五六七八九十]{1,3})\s*[日号]').firstMatch(text);
   if (month != null) {
     final n = _cn(month.group(1)!);

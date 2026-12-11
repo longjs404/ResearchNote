@@ -129,7 +129,7 @@ class _RebuttalPageState extends State<RebuttalPage> {
           final mine = all.where((y) => y.key.reviewer == x.key.reviewer && !y.skipped);
           children.add(
             SectionHeader(
-              '${x.key.reviewer.isEmpty ? 'Reviewer ${x.reviewerNo}' : x.key.reviewer}'
+              '${x.key.reviewer.isEmpty ? 'Reviewer ${x.prefix}' : x.key.reviewer}'
               '（${mine.where((y) => y.finished).length}/${mine.length} 已定稿）',
             ),
           );

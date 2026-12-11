@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../core/history.dart';
 import '../core/model.dart';
 import '../core/quick_parse.dart';
+import '../core/rebuttal.dart';
 import '../core/repeat.dart';
 import '../core/util.dart';
 import 'ai_ui.dart';
@@ -15,6 +16,7 @@ import 'pages/meeting_page.dart';
 import 'pages/papers_page.dart';
 import 'pages/person_page.dart';
 import 'pages/projects_page.dart';
+import 'pages/rebuttal_page.dart';
 import 'theme.dart';
 import 'widgets/attachments.dart';
 import 'widgets/audio_ui.dart';
@@ -500,6 +502,20 @@ class _EntryPageState extends State<EntryPage> {
                         },
                       ),
                     )
+                  : e.origin == reviewOrigin && e.kind == Kind.question
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: ActionChip(
+                        avatar: const Icon(Icons.rate_review_outlined, size: 18),
+                        label: Text(_reviewSource(e)),
+                        onPressed: () {
+                          final pid = app.repo.entryProjects(e.id).firstOrNull;
+                          if (pid == null) return;
+                          _saveText();
+                          openRebuttal(context, pid);
+                        },
+                      ),
+                    )
                   : Text(
                       e.origin == 'repeat' ? '周期行动自动排出的下一次' : '随手记（不属于会议）',
                       style: TextStyle(color: scheme.onSurfaceVariant),
@@ -653,6 +669,16 @@ class _EntryPageState extends State<EntryPage> {
     );
     toast(context, '已记下调整后的决定；原决定标为“已调整”，两条互相链接');
     await openEntry(context, id);
+  }
+
+  String _reviewSource(Entry e) {
+    final k = ReviewKey.parse(e.section);
+    return [
+      '审稿意见',
+      if (k.reviewer.isNotEmpty) k.reviewer,
+      if (k.group.isNotEmpty) k.group,
+      if (k.round > 1) '第 ${k.round} 轮',
+    ].join(' · ');
   }
 
   String _sectionName(Meeting m, String sectionId) {

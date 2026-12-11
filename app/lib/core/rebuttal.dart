@@ -326,19 +326,31 @@ List<ReviewComment> parseReviewJson(Object? json) {
 
 // ───────────────────────── 存取 ─────────────────────────
 
-/// 回复页上的一条：审稿意见、当前回复、编号（审稿人序号.条目序号）。
+/// 编号前缀：Reviewer 2、审稿人2 用 2，编辑用 E（副主编 AE），都没有就按出现顺序。
+String reviewerPrefix(String reviewer, int index) {
+  final r = reviewer.trim();
+  final m = RegExp(r'(\d+)$').firstMatch(r);
+  if (m != null) return m.group(1)!;
+  if (RegExp(r'associate\s+editor|副主编', caseSensitive: false).hasMatch(r)) return 'AE';
+  if (RegExp(r'editor|编辑|主编', caseSensitive: false).hasMatch(r)) return 'E';
+  return '$index';
+}
+
+/// 回复页上的一条：审稿意见、当前回复、编号（审稿人编号.条目序号，例如 2.3、E.1）。
 class ReviewItem {
-  ReviewItem(this.comment, this.response, this.key, this.reviewerNo, this.no);
+  ReviewItem(this.comment, this.response, this.key, this.prefix, this.no);
 
   final Entry comment;
 
   /// 最近的一条答案（回复正文 + 修改说明）。
   final Entry? response;
   final ReviewKey key;
-  final int reviewerNo;
+
+  /// 审稿人编号（reviewerPrefix）。
+  final String prefix;
   final int no;
 
-  String get label => '$reviewerNo.$no';
+  String get label => '$prefix.$no';
   String get status => comment.status;
   String get statusLabel => reviewStatusLabels[comment.status] ?? comment.statusText;
   String get responseText => response?.body ?? '';
@@ -380,15 +392,18 @@ class Rebuttal {
         final s = a.$1.sort.compareTo(b.$1.sort);
         return s != 0 ? s : a.$1.created.compareTo(b.$1.created);
       });
-    final reviewerNo = <String, int>{};
+    final prefixes = <String, String>{};
     final counts = <String, int>{};
     final out = <ReviewItem>[];
     for (final (e, k) in list) {
       final rk = '${k.round}|${k.reviewer}';
-      final rn = reviewerNo.putIfAbsent(rk, () => reviewerNo.keys.where((x) => x.startsWith('${k.round}|')).length + 1);
+      final prefix = prefixes.putIfAbsent(
+        rk,
+        () => reviewerPrefix(k.reviewer, prefixes.keys.where((x) => x.startsWith('${k.round}|')).length + 1),
+      );
       final n = counts[rk] = (counts[rk] ?? 0) + 1;
       final answers = _repo.answersOf(e.id);
-      out.add(ReviewItem(e, answers.lastOrNull, k, rn, n));
+      out.add(ReviewItem(e, answers.lastOrNull, k, prefix, n));
     }
     return out;
   }
@@ -570,7 +585,7 @@ class _LetterText {
   String reviewer(ReviewItem x) {
     final name = x.key.reviewer.trim();
     if (name.isNotEmpty) return name;
-    return chinese ? '审稿人${x.reviewerNo}' : 'Reviewer ${x.reviewerNo}';
+    return chinese ? '审稿人${x.prefix}' : 'Reviewer ${x.prefix}';
   }
 }
 

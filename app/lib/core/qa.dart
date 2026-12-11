@@ -60,10 +60,12 @@ String _context(Notes notes, Entry q, {String? personId, String? projectId}) {
     final m = repo.meeting(q.meeting);
     if (m != null) parts.add(m.displayTitle);
   }
-  if (personId == null) {
-    final names = [for (final id in repo.entryPersons(q.id)) ?repo.person(id)?.name];
-    if (names.isNotEmpty) parts.add('问${names.join('、')}');
-  }
+  // 个人问答集里只写别的人（别人问、TA 答的那些）
+  final names = [
+    for (final id in repo.entryPersons(q.id))
+      if (id != personId) ?repo.person(id)?.name,
+  ];
+  if (names.isNotEmpty) parts.add('问${names.join('、')}');
   if (projectId == null) {
     final names = [for (final id in repo.entryProjects(q.id)) ?repo.project(id)?.name];
     if (names.isNotEmpty) parts.add(names.join('、'));

@@ -5,9 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:researchnote/app_state.dart';
 import 'package:researchnote/core/model.dart';
+import 'package:researchnote/core/rebuttal.dart';
+import 'package:researchnote/core/repo.dart';
+import 'package:researchnote/core/util.dart';
 import 'package:researchnote/services/linkhub.dart';
 
-/// 联动 LitDesk、HydroSpeak、ReviewMe（docs/LINKAGE.md）。
+/// 联动 LitDesk、HydroSpeak、ReviewMe、InterviewMate（docs/LINKAGE.md）。
 void main() {
   late Directory tmp;
   late AppState app;
@@ -34,7 +37,7 @@ void main() {
     final e = app.notes.addEntry(kind: Kind.idea, body: 'IMERG 在高海拔低估明显', meeting: m);
     app.notes.linkPaper(e, paper);
     hub.tick();
-    expect(readJson('apps/researchnote.json')['accepts'], ['note', 'comparison']);
+    expect(readJson('apps/researchnote.json')['accepts'], ['note', 'comparison', 'question', 'action', 'transcript']);
     final papers = readJson('researchnote/papers.json');
     expect(papers['format'], 'researchnote-papers');
     final d = (papers['papers'] as List).single as Map;
@@ -147,5 +150,247 @@ void main() {
     expect(got, [(kind: 'paper', id: a)]);
     expect(hub.takePending(), isNull);
     await sub.cancel();
+  });
+
+  void registerApp(String id, List<String> accepts) {
+    final d = Directory(p.join(hubDir, 'apps'))..createSync(recursive: true);
+    File(p.join(d.path, '$id.json')).writeAsStringSync(
+      jsonEncode({'format': 'linkhub-app', 'version': 1, 'app': id, 'enabled': true, 'accepts': accepts}),
+    );
+  }
+
+  Map<String, dynamic> readItem(String path) => jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+
+  test('1.4 发给别的软件：对方登记了、收这种条目才发；行动进 ReviewMe，句子进 HydroSpeak', () {
+    final hub = app.linkhub;
+    final a = app.notes.addEntry(kind: Kind.action, body: '补 ERA5-Land 对比\n先下载 2000 到 2020 年的数据', due: '2026-12-20');
+    expect(hub.canSend('reviewme', 'task'), isFalse, reason: 'ReviewMe 还没登记');
+    registerApp('reviewme', ['review_note', 'signal', 'decision', 'task']);
+    registerApp('hydrospeak', ['sentence', 'vocab']);
+    expect(hub.canSend('reviewme', 'task'), isTrue);
+    expect(hub.canSend('hydrospeak', 'task'), isFalse);
+    expect(hub.canSend('hydrospeak', 'sentence'), isTrue);
+
+    final task = readItem(hub.sendTask(app.repo.entry(a)!, period: 'week'));
+    expect(task['format'], 'linkhub-item');
+    expect(task['from'], 'researchnote');
+    expect(task['to'], 'reviewme');
+    expect(task['kind'], 'task');
+    expect(task['title'], '补 ERA5-Land 对比');
+    expect(task['text'], contains('先下载 2000 到 2020 年的数据'));
+    expect(task['extra'], {'due': '2026-12-20', 'period': 'week', 'goal': ''});
+    expect(task['link'], 'researchnote://entry?id=$a');
+    expect(Directory(p.join(hubDir, 'inbox', 'reviewme')).listSync().whereType<File>().length, 1);
+
+    final d = app.notes.addEntry(kind: Kind.decision, body: '背景场改用 ERA5-Land', rationale: '分辨率更高，积雪过程更好');
+    final dec = readItem(hub.sendDecision(app.repo.entry(d)!, confidence: 0.8, reviewDate: '2027-03-01'));
+    expect(dec['kind'], 'decision');
+    expect(dec['text'], startsWith('分辨率更高，积雪过程更好'));
+    expect(dec['extra'], {'confidence': 0.8, 'review_date': '2027-03-01'});
+
+    final en = app.notes.addEntry(kind: Kind.note, body: 'IMERG underestimates heavy precipitation at high elevations.');
+    final s1 = readItem(hub.sendEntrySentence(app.repo.entry(en)!));
+    expect(s1['kind'], 'sentence');
+    expect(s1['to'], 'hydrospeak');
+    expect(s1['text'], 'IMERG underestimates heavy precipitation at high elevations.');
+    final zh = app.notes.addEntry(
+      kind: Kind.note,
+      body: '高海拔地区 IMERG 低估强降水',
+      extra: {'en': 'IMERG underestimates heavy rain at high elevations.'},
+    );
+    final s2 = readItem(hub.sendEntrySentence(app.repo.entry(zh)!));
+    expect(s2['text'], 'IMERG underestimates heavy rain at high elevations.');
+    expect((s2['extra'] as Map)['translation'], '高海拔地区 IMERG 低估强降水');
+    expect(hub.sent, 4);
+  });
+
+  test('1.4 收件箱：别的软件发来的问题、行动和同传逐句记录', () {
+    final hub = app.linkhub;
+    final wang = app.notes.createPerson(name: '王老师');
+    final inbox = Directory(p.join(hubDir, 'inbox', 'researchnote'))..createSync(recursive: true);
+    void put(String name, Map<String, Object?> m) => File(p.join(inbox.path, name)).writeAsStringSync(
+      jsonEncode({'format': 'linkhub-item', 'version': 1, 'to': 'researchnote', 'created': '2026-12-11T12:00:00+08:00', ...m}),
+    );
+    put('20261211-120000-litdesk-aaaaaa.json', {
+      'id': 'a1',
+      'from': 'litdesk',
+      'kind': 'question',
+      'title': '这篇的偏差校正用的什么方法？',
+      'text': '',
+      'refs': [
+        {'doi': '10.1000/q', 'title': 'Bias correction of satellite rainfall estimates'},
+      ],
+      'link': 'litdesk://paper?doi=10.1000%2Fq',
+      'extra': {'person': '王老师'},
+    });
+    put('20261211-120001-reviewme-bbbbbb.json', {
+      'id': 'b1',
+      'from': 'reviewme',
+      'kind': 'action',
+      'title': '整理第三章图表',
+      'text': '',
+      'link': 'reviewme://plan?period=week',
+      'extra': {'due': '2026-12-18', 'owner': ''},
+    });
+    put('20261211-120002-interviewmate-cccccc.json', {
+      'id': 'c1',
+      'from': 'interviewmate',
+      'kind': 'transcript',
+      'title': 'Weekly meeting with Prof. Smith',
+      'text': '**Smith**: Let us look at the snow results.\n> 我们看看积雪的结果。',
+      'extra': {'started': '2026-12-10T09:00:00+08:00', 'ended': '2026-12-10T10:00:00+08:00', 'lang': 'en>zh'},
+    });
+    expect(hub.importInbox(), 3);
+
+    final q = app.repo.entries(const EntryFilter(kinds: {Kind.question})).single;
+    expect(q.body, '这篇的偏差校正用的什么方法？');
+    expect(app.repo.entryPersons(q.id), [wang], reason: '按名字找到要问的人');
+    expect(q.ext, 'litdesk://paper?doi=10.1000%2Fq');
+    expect(q.origin, 'litdesk');
+    expect(app.repo.entryPapers(q.id).length, 1);
+
+    final a = app.repo.entries(const EntryFilter(kinds: {Kind.action})).single;
+    expect(a.body, '整理第三章图表');
+    expect(a.due, '2026-12-18');
+    expect(a.owner, app.notes.meId, reason: '没写负责人就是自己');
+    expect(a.ext, 'reviewme://plan?period=week');
+    expect(app.repo.inbox().map((e) => e.id), contains(a.id), reason: '先进收件箱等整理');
+
+    final t = app.repo.entries(const EntryFilter(kinds: {Kind.note})).single;
+    final m = app.repo.meeting(t.meeting)!;
+    expect(m.displayTitle, 'Weekly meeting with Prof. Smith');
+    expect(m.status, 'done', reason: '没有时间重叠的会议就新建一场已结束的');
+    expect(t.body, contains('Let us look at the snow results.'));
+    expect(t.tags, contains('逐句记录'));
+
+    // 同一段时间的第二份记录放进同一场会议
+    put('20261211-130000-interviewmate-dddddd.json', {
+      'id': 'd1',
+      'from': 'interviewmate',
+      'kind': 'transcript',
+      'title': 'Weekly meeting (part 2)',
+      'text': 'Second half.',
+      'extra': {'started': '2026-12-10T09:40:00+08:00', 'ended': '2026-12-10T10:05:00+08:00'},
+    });
+    expect(hub.importInbox(), 1);
+    expect(app.repo.meetings().length, 1);
+    expect(app.repo.entriesOfMeeting(m.id).length, 2);
+    // 别的软件发来的问题和行动会写回给 LitDesk 看（文献讨论），收到的笔记不会
+    hub.exportPapers(force: true);
+    final papers = readJson('researchnote/papers.json')['papers'] as List;
+    expect((papers.single['discussions'] as List).single['text'], '这篇的偏差校正用的什么方法？');
+  });
+
+  test('1.4 链接：researchnote://entry 和 search；科研日志没写也能打开那天', () {
+    final hub = app.linkhub;
+    final e = app.notes.addEntry(kind: Kind.idea, body: '用积雪深度做约束');
+    expect(hub.resolveLink('researchnote://entry?id=$e'), (kind: 'entry', id: e));
+    expect(hub.resolveLink('researchnote://entry?id=nope'), isNull);
+    expect(hub.resolveLink('researchnote://entry?id=day-2026-12-11'), (kind: 'entry', id: 'day-2026-12-11'));
+    expect(hub.resolveLink('researchnote://search?q=ERA5%20Land'), (kind: 'search', id: 'ERA5 Land'));
+    expect(entryLink(e), 'researchnote://entry?id=$e');
+    expect(appLinksIn('见 litdesk://compare?id=3，以及 reviewme://plan?period=week。'), [
+      'litdesk://compare?id=3',
+      'reviewme://plan?period=week',
+    ]);
+  });
+
+  test('1.4 活动记录：科研日志、得到解答的问题；审稿意见定稿不逐条报', () {
+    final hub = app.linkhub;
+    final now = DateTime.now();
+    app.notes.setDailyNote(now, '跑完了 2000 到 2020 年的模拟\n下一步看冬季');
+    final q = app.notes.addEntry(kind: Kind.question, body: '冬季基流用什么方法分割？');
+    app.notes.addAnswer(q, '用数字滤波法，参数 0.925');
+    final paper = app.notes.createProject(name: '冬季基流论文', kind: 'paper');
+    final rb = Rebuttal(app.notes, paper);
+    final ids = rb.importComments([const ReviewComment('Reviewer 1', 'Clarify the filter parameter.')], round: 1);
+    rb.setResponse(ids.single, response: 'We now give the parameter in Section 2.3.');
+    rb.setStatus(ids.single, 'resolved');
+    hub.writeActivity();
+    final f = readJson('activity/researchnote/${now.year}-${two(now.month)}.json');
+    final items = [for (final list in (f['days'] as Map).values) ...(list as List).cast<Map>()];
+    final daily = items.singleWhere((x) => x['kind'] == 'daily_log');
+    expect(daily['title'], '跑完了 2000 到 2020 年的模拟');
+    expect(daily['link'], 'researchnote://entry?id=day-${fmtDate(now)}');
+    final solved = items.where((x) => x['kind'] == 'question_resolved').toList();
+    expect(solved.single['title'], '冬季基流用什么方法分割？');
+    expect(solved.single['detail'], '用数字滤波法，参数 0.925');
+    expect(solved.single['link'], 'researchnote://entry?id=$q');
+  });
+
+  test('1.4 读 LitDesk 的对比和 ReviewMe 的本周计划', () {
+    final hub = app.linkhub;
+    final paper = app.notes.addPaper({'title': 'Snow cover over the Tibetan Plateau', 'doi': '10.1000/snow'});
+    expect(hub.comparisons, isEmpty);
+    expect(hub.plan, isNull);
+    Directory(p.join(hubDir, 'litdesk')).createSync(recursive: true);
+    File(p.join(hubDir, 'litdesk', 'comparisons.json')).writeAsStringSync(
+      jsonEncode({
+        'format': 'litdesk-comparisons',
+        'version': 1,
+        'items': [
+          {
+            'id': 3,
+            'name': '积雪产品对比',
+            'papers': [
+              {'doi': 'https://doi.org/10.1000/SNOW', 'title': 'Snow cover over the Tibetan Plateau'},
+            ],
+            'summary_md': 'MODIS 在林区高估积雪',
+          },
+          {
+            'id': 4,
+            'name': '别的对比',
+            'papers': [
+              {'doi': '10.1000/other'},
+            ],
+          },
+        ],
+      }),
+    );
+    final hits = hub.comparisonsOf(app.repo.paper(paper)!);
+    expect(hits.single.name, '积雪产品对比');
+    expect(hits.single.link, 'litdesk://compare?id=3');
+    Directory(p.join(hubDir, 'reviewme')).createSync(recursive: true);
+    File(p.join(hubDir, 'reviewme', 'plan.json')).writeAsStringSync(
+      jsonEncode({
+        'format': 'reviewme-plan',
+        'version': 1,
+        'today': '2026-12-11',
+        'goals': [
+          {'id': 'g', 'title': '博士论文第三章', 'progress': 0.4},
+        ],
+        'week': {
+          'period': '2026-W50',
+          'done': 1,
+          'total': 3,
+          'items': [
+            {'id': 'a', 'title': '写第三章方法', 'done': false, 'today': true},
+            {'id': 'b', 'title': '组会汇报', 'done': true, 'today': true},
+            {'id': 'c', 'title': '投稿', 'done': false, 'today': false},
+          ],
+        },
+        'habits': [],
+      }),
+    );
+    final plan = hub.plan!;
+    expect(plan.weekTotal, 3);
+    expect(plan.todayOpen.map((x) => x['title']), ['写第三章方法']);
+    expect(plan.weekOpen.length, 2);
+    expect(plan.goals.single['title'], '博士论文第三章');
+    app.settings.set('linkage_enabled', false);
+    expect(hub.plan, isNull, reason: '关了联动就不读');
+  });
+
+  test('1.4 登记：内容没变不重写文件', () {
+    final hub = app.linkhub;
+    hub.register();
+    final f = File(p.join(hubDir, 'apps', 'researchnote.json'));
+    final first = f.readAsStringSync();
+    expect(jsonDecode(first)['scheme'], 'researchnote');
+    f.writeAsStringSync(first.replaceFirst('"updated"', '"updated_marker":1,"updated"'));
+    hub.register();
+    expect(f.readAsStringSync(), contains('updated_marker'), reason: '一小时内内容没变不重写');
+    hub.register(force: true);
+    expect(f.readAsStringSync(), isNot(contains('updated_marker')));
   });
 }

@@ -445,7 +445,9 @@ class ReviewMePlanCard extends StatelessWidget {
     if (plan == null || plan.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final today = plan.todayOpen;
-    final rest = plan.weekOpen.where((x) => !today.contains(x)).take(4).toList();
+    String key(Map<String, dynamic> x) => asStr(x['id']).isNotEmpty ? asStr(x['id']) : asStr(x['title']);
+    final todayKeys = today.map(key).toSet();
+    final rest = plan.weekOpen.where((x) => !todayKeys.contains(key(x))).take(4).toList();
     final weekLink = 'reviewme://plan?period=week&date=${plan.today.isEmpty ? todayKey() : plan.today}';
     final goals = plan.goals.take(3).toList();
     return Card(

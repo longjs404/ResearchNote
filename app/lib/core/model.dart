@@ -115,7 +115,7 @@ const specs = <String, EntitySpec>{
     'noai': FT.bool,
     'en': FT.text, // 英文版（翻译后保存）
     'ext': FT.text, // 别的软件里的出处（litdesk://…、reviewme://…），联动收进来的条目带着
-    'repeat': FT.text, // 周期行动：daily / weekdays / weekly / biweekly / monthly；完成后自动排下一次
+    'repeat': FT.text, // 周期行动：daily / weekdays / weekly / biweekly / monthly / monthend；完成后自动排下一次
     'deleted': FT.bool,
   }),
   ET.link: EntitySpec(ET.link, 'links', {
