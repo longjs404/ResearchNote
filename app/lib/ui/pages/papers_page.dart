@@ -305,6 +305,12 @@ class _PaperPageState extends State<PaperPage> {
       appBar: AppBar(
         title: Text(p.short),
         actions: [
+          if (app.linkhub.litDeskLink(p) case final link?)
+            IconButton(
+              tooltip: '在 LitDesk 打开（要点、PDF、对比）',
+              onPressed: () => launchUrl(Uri.parse(link)),
+              icon: const Icon(Icons.menu_book_outlined),
+            ),
           IconButton(tooltip: '编辑', onPressed: () => _edit(p), icon: const Icon(Icons.edit_outlined)),
           PopupMenuButton<String>(
             onSelected: (v) async {

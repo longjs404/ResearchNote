@@ -4,15 +4,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/model.dart';
+import '../../version.dart';
 import '../common.dart';
 import 'ai_settings.dart';
 import 'data_settings.dart';
 import 'hub_settings.dart';
+import 'linkage_settings.dart';
 import 'lists_settings.dart';
 import 'more_settings.dart';
 import 'sync_settings.dart';
 
-const appVersion = '1.2.0';
+export '../../version.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -51,6 +53,13 @@ class SettingsPage extends StatelessWidget {
                 title: const Text('本机 Hub（Tailscale 中转）'),
                 subtitle: Text(app.hub!.running ? '运行中' : '未运行'),
                 onTap: () => go(const HubSettingsPage()),
+              ),
+            if (Platform.isWindows || app.linkhub.enabled)
+              ListTile(
+                leading: const Icon(Icons.hub_outlined),
+                title: const Text('联动 LitDesk、HydroSpeak、ReviewMe'),
+                subtitle: Text(app.linkhub.enabled ? '已开启 · ${app.linkhub.dir}' : '未开启'),
+                onTap: () => go(const LinkageSettingsPage()),
               ),
             ListTile(
               leading: const Icon(Icons.auto_awesome_outlined),

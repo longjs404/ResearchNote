@@ -9,6 +9,7 @@ import 'package:quick_actions/quick_actions.dart';
 import '../core/model.dart';
 import '../core/repo.dart';
 import '../core/util.dart';
+import '../services/linkhub.dart';
 import '../services/native.dart';
 import 'capture.dart';
 import 'common.dart';
@@ -113,6 +114,14 @@ class _AppShellState extends State<AppShell> {
       if (p != null) _onShare(p);
     });
     _shareSub = app.native.shares.listen(_onShare);
+    // LitDesk 等软件里点 researchnote:// 链接
+    _linkSub = app.linkhub.opens.listen(_onLink);
+    final early = app.linkhub.takePending();
+    if (early != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onLink(early);
+      });
+    }
     // 点通知打开
     app.reminders.onOpen = _onNotification;
     app.reminders.launchPayload().then((p) {
@@ -122,11 +131,13 @@ class _AppShellState extends State<AppShell> {
 
   StreamSubscription<Uri?>? _widgetSub;
   StreamSubscription<SharedPayload>? _shareSub;
+  StreamSubscription<LinkTarget>? _linkSub;
 
   @override
   void dispose() {
     _widgetSub?.cancel();
     _shareSub?.cancel();
+    _linkSub?.cancel();
     super.dispose();
   }
 
@@ -161,6 +172,20 @@ class _AppShellState extends State<AppShell> {
       await openMeeting(ctx, payload.substring(8));
     } else if (mounted) {
       setState(() => _dest = Dest.home);
+    }
+  }
+
+  Future<void> _onLink(LinkTarget t) async {
+    if (t.kind == 'paper' && isWide(context) && _dest != Dest.papers) setState(() => _dest = Dest.papers);
+    final nav = await _waitNav();
+    if (nav == null) return;
+    final ctx = nav.context;
+    if (!ctx.mounted) return;
+    switch (t.kind) {
+      case 'paper':
+        await openPaper(ctx, t.id);
+      case 'meeting':
+        await openMeeting(ctx, t.id);
     }
   }
 
