@@ -228,6 +228,7 @@ Windows 电脑和安卓手机共用一套代码，数据经 **阿里云 OSS** �
 - **文献库**：记录里写上 DOI 自动建文献并关联（从 Crossref 查标题、作者、期刊）；也可以按 DOI 添加，或导入 EndNote 导出的 **XML**（保留记录号）、RIS、BibTeX。
 - 记录和会议可以关联文献；每篇文献页列出所有讨论过它的记录和会议，可以写读后笔记、复制引用。
 - **导出给 LitDesk**：文献页右上角“导出讨论记录给 LitDesk（JSON）”，格式见下文；LitDesk 可按 DOI 或 EndNote 记录号把讨论显示在对应论文旁边。
+- **自动联动 LitDesk、HydroSpeak、ReviewMe**（电脑，设置 › 联动）：几个软件共用一个联动目录（默认 `文档\LinkHub`）。ResearchNote 有变化时自动写出文献讨论记录（LitDesk 对比表的“组会讨论”一栏直接读，不用再手动导出）和每月活动（ReviewMe 复盘汇总）；LitDesk 发来的笔记和对比结论进收件箱并关联文献；文献页右上角可以“在 LitDesk 打开”；`researchnote://paper?doi=…`、`researchnote://meeting?id=…` 链接直接定位。接口见 [docs/LINKAGE.md](docs/LINKAGE.md)。
 
 **长期与安全**
 - **应用锁**：PIN，后台超过设定时间回来要重新输入；安卓可以开“隐私遮挡”（最近任务不显示内容、禁止截屏）。

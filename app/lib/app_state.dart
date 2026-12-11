@@ -19,6 +19,8 @@ import 'services/backup.dart';
 import 'services/calendar_sync.dart';
 import 'services/home_widget_sync.dart';
 import 'services/hub_controller.dart';
+import 'services/linkhub.dart';
+import 'services/url_scheme.dart';
 import 'services/native.dart';
 import 'services/paths.dart';
 import 'services/recorder.dart';
@@ -28,6 +30,7 @@ import 'services/settings.dart';
 import 'services/sync_controller.dart';
 import 'sync/blobs.dart';
 import 'sync/engine.dart';
+import 'version.dart';
 
 /// 全局状态：数据库、同步、大模型、Hub。数据一变就通知界面刷新。
 class AppState extends ChangeNotifier {
@@ -52,12 +55,14 @@ class AppState extends ChangeNotifier {
     required this.backup,
     required this.lock,
     required this.calendar,
+    required this.linkhub,
   }) {
     _sub = store.changes.listen(_onChange);
     sync.addListener(_onSync);
     hub?.addListener(notifyListeners);
     recorder.addListener(notifyListeners);
     lock.addListener(notifyListeners);
+    linkhub.addListener(notifyListeners);
   }
 
   static Future<AppState> create() async {
@@ -138,6 +143,7 @@ class AppState extends ChangeNotifier {
       backup: backup,
       lock: AppLock(settings),
       calendar: CalendarSync(settings, native),
+      linkhub: LinkHubService(settings: settings, notes: notes, appVersion: appVersion),
     );
     return state;
   }
@@ -163,6 +169,9 @@ class AppState extends ChangeNotifier {
   final AppLock lock;
   final CalendarSync calendar;
 
+  /// 和 LitDesk、HydroSpeak、ReviewMe 联动（联动目录 + researchnote:// 链接）。
+  final LinkHubService linkhub;
+
   late final StreamSubscription<StoreChange> _sub;
 
   Repo get repo => notes.repo;
@@ -182,6 +191,7 @@ class AppState extends ChangeNotifier {
 
   void _onChange(StoreChange c) {
     if (!c.remote) sync.schedule();
+    linkhub.markDirty();
     _bump();
     _scheduleDerived();
   }
@@ -237,6 +247,10 @@ class AppState extends ChangeNotifier {
     unawaited(backup.runIfDue());
     unawaited(recorder.transcribePending().catchError((_) {}));
     _semanticTimer = Timer(const Duration(seconds: 20), () => unawaited(_updateSemantic()));
+    if (linkhub.enabled) {
+      if (settings.get<bool>('linkage_register_links', true)) registerUrlScheme(scheme: 'researchnote', name: 'ResearchNote');
+      linkhub.start();
+    }
   }
 
   /// 回到前台：同步、补转写、需要时备份。
@@ -302,6 +316,7 @@ class AppState extends ChangeNotifier {
     _sub.cancel();
     sync.dispose();
     hub?.dispose();
+    linkhub.dispose();
     store.dispose();
     db.close();
     super.dispose();
