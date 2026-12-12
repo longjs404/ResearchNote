@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app_state.dart';
 import '../../core/model.dart';
 import '../../core/quick_parse.dart';
+import '../../core/repeat.dart';
 import '../../core/util.dart';
 import '../../services/recorder.dart';
 import '../common.dart';
@@ -112,6 +113,7 @@ class EntryTile extends StatelessWidget {
           icon: Icons.event,
           color: e.open && isOverdue(e.due) ? scheme.error : scheme.secondary,
         ),
+      if (e.repeat.isNotEmpty && e.kind == Kind.action) Pill(repeatLabel(e.repeat), icon: Icons.repeat, color: scheme.secondary),
       for (final id in personIds)
         Pill('@${lk.personName(id)}', color: scheme.tertiary, onTap: () => openPerson(context, id)),
       for (final id in projectIds)

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../ai/prompts.dart';
 import '../../core/model.dart';
+import '../../core/rebuttal.dart';
 import '../../core/repo.dart';
 import '../../core/util.dart';
 import '../ai_ui.dart';
@@ -12,6 +13,7 @@ import '../entry_page.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/files.dart';
 import '../widgets/pickers.dart';
+import '../widgets/qa_export.dart';
 import '../widgets/sync_badge.dart';
 import 'meeting_page.dart';
 import 'new_meeting_page.dart';
@@ -19,6 +21,7 @@ import 'review_page.dart';
 import 'gantt_page.dart';
 import 'items_page.dart';
 import 'manuscripts_page.dart';
+import 'rebuttal_page.dart';
 
 Future<void> openProject(BuildContext context, String id) {
   appOf(context, listen: false).settings.touchRecent('project:$id');
@@ -243,6 +246,10 @@ class _ProjectPageState extends State<ProjectPage> {
                   case 'report':
                     await Navigator.of(context)
                         .push(MaterialPageRoute<void>(builder: (_) => ReviewPage(projects: {p.id})));
+                  case 'rebuttal':
+                    await openRebuttal(context, p.id);
+                  case 'qa':
+                    await exportQaFlow(context, projectId: p.id, name: p.name);
                   case 'noai':
                     app.notes.updateProject(p.id, {'noai': !p.noai});
                     if (context.mounted) toast(context, p.noai ? '已允许' : '这个项目的记录都不会发给大模型');
@@ -254,6 +261,8 @@ class _ProjectPageState extends State<ProjectPage> {
                 const PopupMenuItem(value: 'export', child: Text('复制为 Markdown')),
                 const PopupMenuItem(value: 'decisions', child: Text('导出决策日志（写论文方法、回复审稿人用）')),
                 const PopupMenuItem(value: 'report', child: Text('项目汇报（按时间段汇总、AI 起草进展报告）')),
+                const PopupMenuItem(value: 'rebuttal', child: Text('审稿意见逐条回复（导出回复信）')),
+                const PopupMenuItem(value: 'qa', child: Text('导出问答集（问题和答案）')),
                 PopupMenuItem(value: 'noai', child: Text(p.noai ? '允许发给 AI' : '这个项目不发给 AI')),
               ],
             ),
@@ -702,6 +711,7 @@ class _ManuscriptProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = appOf(context, listen: false);
     final keys = manuscriptStatuses.keys.where((k) => k != 'dropped').toList();
+    final reviews = Rebuttal(app.notes, project.id).progress();
     final cur = keys.indexOf(project.status);
     final scheme = Theme.of(context).colorScheme;
     return Card(
@@ -737,12 +747,29 @@ class _ManuscriptProgress extends StatelessWidget {
                 ],
               ),
             ),
-            if (project.status == 'review' || project.status == 'revision')
+            if (reviews.total > 0 || project.status == 'review' || project.status == 'revision')
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  '审稿意见可以逐条记成“问题”，修改计划记成“行动”并设截止日，都关联到这篇论文；回复信可在“导出决策日志”里找依据。',
-                  style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.rate_review_outlined, size: 18),
+                      label: Text(
+                        reviews.total == 0
+                            ? '审稿意见逐条回复'
+                            : '审稿意见回复 ${reviews.done}/${reviews.total} 已定稿',
+                      ),
+                      onPressed: () => openRebuttal(context, project.id),
+                    ),
+                    if (reviews.total == 0)
+                      Text(
+                        '收到审稿意见后整段粘贴进来，逐条写回复和修改，导出回复信。',
+                        style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                      ),
+                  ],
                 ),
               ),
           ],

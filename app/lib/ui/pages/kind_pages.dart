@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../ai/prompts.dart';
 import '../../core/model.dart';
+import '../../core/rebuttal.dart';
 import '../../core/repo.dart';
 import '../../core/util.dart';
 import '../ai_ui.dart';
@@ -10,6 +11,7 @@ import '../common.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/sync_badge.dart';
 import 'person_page.dart';
+import 'rebuttal_page.dart';
 
 /// 临时提问区：待问 → 已问待答 → 已解决。可按人分组，下次见到谁就看谁的。
 class QuestionsPage extends StatefulWidget {
@@ -39,14 +41,36 @@ class _QuestionsPageState extends State<QuestionsPage> {
     if (_byPerson) {
       final groups = <String, List<Entry>>{};
       for (final e in list) {
+        if (e.origin == reviewOrigin) {
+          // 审稿意见按论文归成一组，到回复页里逐条处理
+          groups.putIfAbsent('review:${app.repo.entryProjects(e.id).firstOrNull ?? ''}', () => []).add(e);
+          continue;
+        }
         final ps = app.repo.entryPersons(e.id);
         if (ps.isEmpty) groups.putIfAbsent('', () => []).add(e);
         for (final p in ps) {
           groups.putIfAbsent(p, () => []).add(e);
         }
       }
-      final keys = groups.keys.toList()..sort((a, b) => groups[b]!.length.compareTo(groups[a]!.length));
+      final keys = groups.keys.toList()
+        ..sort((a, b) {
+          final ra = a.startsWith('review:'), rb = b.startsWith('review:');
+          if (ra != rb) return ra ? 1 : -1;
+          return groups[b]!.length.compareTo(groups[a]!.length);
+        });
       for (final k in keys) {
+        if (k.startsWith('review:')) {
+          final pid = k.substring('review:'.length);
+          children.add(
+            SectionHeader(
+              '审稿意见 · ${app.repo.project(pid)?.name ?? '未关联论文'}（${groups[k]!.length}）',
+              trailing: pid.isEmpty
+                  ? null
+                  : TextButton(onPressed: () => openRebuttal(context, pid), child: const Text('逐条回复')),
+            ),
+          );
+          continue;
+        }
         children.add(
           SectionHeader(
             k.isEmpty ? '没指定问谁（${groups[k]!.length}）' : '问 ${lk.personName(k)}（${groups[k]!.length}）',

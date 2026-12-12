@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/model.dart';
+import '../../core/rebuttal.dart';
 import '../../core/repo.dart';
 import '../../core/util.dart';
 import '../common.dart';
@@ -28,6 +29,7 @@ class ManuscriptBoardPage extends StatelessWidget {
         EntryFilter(projectIds: {p.id}, onlyOpen: true, kinds: const {Kind.action}, limit: 200),
       );
       final latest = repo.entries(EntryFilter(projectIds: {p.id}, limit: 1)).firstOrNull;
+      final reviews = openReviewCount(repo, p.id);
       final parent = p.parent.isEmpty ? '' : (repo.project(p.parent)?.name ?? '');
       final c = Card(
         margin: const EdgeInsets.symmetric(vertical: 4),
@@ -57,6 +59,7 @@ class ManuscriptBoardPage extends StatelessWidget {
                         color: isOverdue(p.endDate) && p.status != 'published' ? scheme.error : scheme.secondary,
                       ),
                     if (open.isNotEmpty) Pill('${open.length} 项待办', icon: Icons.task_alt, color: scheme.primary),
+                    if (reviews > 0) Pill('$reviews 条审稿意见未定稿', icon: Icons.rate_review_outlined, color: scheme.tertiary),
                     if (latest != null)
                       Pill(
                         '最近 ${fmtShort(latest.createdTime, withTime: false)}',

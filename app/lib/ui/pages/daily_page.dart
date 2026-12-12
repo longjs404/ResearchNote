@@ -6,6 +6,7 @@ import '../../ai/llm.dart';
 import '../../app_state.dart';
 import '../../core/notes.dart';
 import '../../core/util.dart';
+import '../../services/linkhub.dart';
 import '../ai_ui.dart';
 import '../common.dart';
 import '../widgets/entry_tile.dart';
@@ -152,6 +153,30 @@ class _DailyPageState extends State<DailyPage> {
                 label: const Text('AI 根据当天记录起草'),
               ),
             ),
+            if (app.linkhub.canSend('reviewme', 'review_note'))
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _ctl.text.trim().isEmpty && meetings.isEmpty && done.isEmpty
+                      ? null
+                      : () {
+                          _flush();
+                          app.linkhub.sendReviewNote(
+                            title: '科研日志 $key',
+                            text: [
+                              if (_ctl.text.trim().isNotEmpty) _ctl.text.trim(),
+                              if (meetings.isNotEmpty) '会议：${meetings.map((m) => m.displayTitle).join('、')}',
+                              if (done.isNotEmpty) '完成：${done.map((e) => firstLine(e.body, max: 40)).join('；')}',
+                            ].join('\n\n'),
+                            date: _day,
+                            link: entryLink(Notes.dailyId(_day)),
+                          );
+                          toast(context, '已发到 ReviewMe，记在 $key 的复盘里');
+                        },
+                  icon: const Icon(Icons.rate_review_outlined, size: 18),
+                  label: const Text('记入当天复盘（ReviewMe）'),
+                ),
+              ),
             if (meetings.isNotEmpty) ...[
               SectionHeader('当天的会议（${meetings.length}）', padding: const EdgeInsets.only(top: 8)),
               for (final m in meetings)

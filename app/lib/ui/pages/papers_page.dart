@@ -10,7 +10,9 @@ import '../../core/notes.dart';
 import '../../core/papers.dart';
 import '../../core/util.dart';
 import '../../services/crossref.dart';
+import '../../services/linkhub.dart';
 import '../common.dart';
+import '../linkage_ui.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/files.dart';
 import '../widgets/sync_badge.dart';
@@ -51,6 +53,10 @@ class _PaperPickerState extends State<_PaperPicker> {
     final app = appOf(context);
     final list = app.repo.papers(text: _q, includeArchived: false).take(60).toList();
     final dois = findDois(_q);
+    // 联动 LitDesk 时，也在 LitDesk 文献库（EndNote）里找，选中就存进 ResearchNote
+    final lib = _q.length >= 3 && app.linkhub.enabled ? app.linkhub.library : null;
+    final have = {for (final p in list) titleKey(p.title)};
+    final fromLit = lib == null ? const <LitDeskPaper>[] : lib.search(_q, limit: 20).where((x) => !have.contains(titleKey(x.title))).toList();
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -88,6 +94,16 @@ class _PaperPickerState extends State<_PaperPicker> {
                   subtitle: Text([p.short, if (p.venue.isNotEmpty) p.venue].join(' · ')),
                   onTap: () => Navigator.pop(context, p.id),
                 ),
+              if (fromLit.isNotEmpty) ...[
+                const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text('LitDesk 文献库')),
+                for (final x in fromLit)
+                  ListTile(
+                    leading: Icon(x.read ? Icons.done_all : Icons.menu_book_outlined),
+                    title: Text(x.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: Text([x.short, if (x.journal.isNotEmpty) x.journal, if (x.enlId != null) 'EndNote #${x.enlId}'].join(' · ')),
+                    onTap: () => Navigator.pop(context, addLitDeskPaper(app, x)),
+                  ),
+              ],
             ],
           ),
         ),
@@ -153,6 +169,9 @@ class _PapersPageState extends State<PapersPage> {
                   await _addDoi();
                 case 'import':
                   await _import();
+                case 'from_litdesk':
+                  final id = await pickFromLitDesk(context);
+                  if (id != null && context.mounted) await openPaper(context, id);
                 case 'litdesk':
                   await saveBytes(
                     context,
@@ -162,10 +181,11 @@ class _PapersPageState extends State<PapersPage> {
                   );
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'doi', child: Text('按 DOI 添加')),
-              PopupMenuItem(value: 'import', child: Text('导入 EndNote / RIS / BibTeX')),
-              PopupMenuItem(value: 'litdesk', child: Text('导出讨论记录给 LitDesk（JSON）')),
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'doi', child: Text('按 DOI 添加')),
+              if (app.linkhub.library != null) const PopupMenuItem(value: 'from_litdesk', child: Text('从 LitDesk 文献库添加')),
+              const PopupMenuItem(value: 'import', child: Text('导入 EndNote / RIS / BibTeX')),
+              const PopupMenuItem(value: 'litdesk', child: Text('导出讨论记录给 LitDesk（JSON）')),
             ],
           ),
         ],
@@ -375,6 +395,7 @@ class _PaperPageState extends State<PaperPage> {
               ),
             if (p.tags.isNotEmpty)
               Wrap(spacing: 6, children: [for (final t in p.tags.split(' ')) Chip(label: Text('#$t'))]),
+            LinkedPaperInfo(paper: p),
             const SizedBox(height: 8),
             TextFormField(
               key: ValueKey('note-${p.id}'),

@@ -12,6 +12,7 @@ import '../common.dart';
 import '../entry_page.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/pickers.dart';
+import '../widgets/qa_export.dart';
 import 'meeting_page.dart';
 import 'new_meeting_page.dart';
 import 'review_page.dart';
@@ -85,6 +86,8 @@ class PersonPage extends StatelessWidget {
                   case 'reports':
                     await Navigator.of(context)
                         .push(MaterialPageRoute<void>(builder: (_) => ReportsPage(personId: p.id)));
+                  case 'qa':
+                    await exportQaFlow(context, personId: p.id, name: p.name);
                   case 'export':
                     await Clipboard.setData(ClipboardData(text: app.exporter.person(p.id)));
                     if (context.mounted) toast(context, '已复制 TA 的档案和相关记录（Markdown）');
@@ -107,6 +110,7 @@ class PersonPage extends StatelessWidget {
                 PopupMenuItem(value: 'noai', child: Text(p.noai ? '允许与 TA 有关的记录发给 AI' : '与 TA 有关的记录不发给 AI')),
                 const PopupMenuItem(value: 'reports', child: Text('汇报记录（组会上按人记下的）')),
                 const PopupMenuItem(value: 'review', child: Text('与 TA 有关的回顾（阶段总结、学生评价素材）')),
+                const PopupMenuItem(value: 'qa', child: Text('导出问答集（问 TA 的问题和答案）')),
                 const PopupMenuItem(value: 'history', child: Text('档案改动记录')),
                 const PopupMenuItem(value: 'export', child: Text('复制为 Markdown')),
                 if (!p.isMe) const PopupMenuItem(value: 'delete', child: Text('删除')),

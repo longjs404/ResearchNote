@@ -30,6 +30,12 @@ import 'package:researchnote/ui/pages/items_page.dart';
 import 'package:researchnote/ui/pages/manuscripts_page.dart';
 import 'package:researchnote/ui/pages/series_page.dart';
 import 'package:researchnote/ui/pages/wrapup_page.dart';
+import 'dart:convert';
+import 'package:path/path.dart' as p;
+import 'package:researchnote/core/rebuttal.dart';
+import 'package:researchnote/ui/pages/home_page.dart';
+import 'package:researchnote/ui/pages/kind_pages.dart';
+import 'package:researchnote/ui/settings/linkage_settings.dart';
 
 late Directory tmp;
 
@@ -522,6 +528,118 @@ void main() {
     expect(next.kind, Kind.decision);
     expect(app.repo.entry(s.question)!.status, 'resolved');
     expect(find.textContaining('后续（1）'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('1.4 新页面：审稿意见回复、粘贴拆分、问答集、周期行动、联动设置和本周计划', (tester) async {
+    final app = AppState.forTest(tmp.path);
+    final s = seed(app);
+    final paper = app.notes.createProject(name: '山地降水订正方法论文', kind: 'paper', parent: s.proj, status: 'review');
+
+    // 课题页的稿件进度卡片 → 审稿意见回复页 → 粘贴拆分
+    await pumpApp(tester, size: const Size(1200, 900), app: app, home: _Pushed(ProjectPage(projectId: paper)));
+    await tester.tap(find.text('审稿意见逐条回复'));
+    await tester.pumpAndSettle();
+    expect(find.text('审稿意见回复'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '粘贴审稿意见'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextField).first,
+      'Reviewer #1:\n1. The gauge network is sparse.\n2. Please clarify the temporal matching.\n\n'
+      'Reviewer #2:\n- Figure 3 is hard to read.\n- Units are missing in Table 2.',
+    );
+    await tester.tap(find.text('按编号拆分'));
+    await tester.pumpAndSettle();
+    expect(find.text('存入 4 条'), findsOneWidget);
+    await tester.tap(find.byTooltip('并到上一条').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('存入 3 条'));
+    await tester.pumpAndSettle();
+    final rb = Rebuttal(app.notes, paper);
+    expect(rb.items().map((x) => x.label).toList(), ['1.1', '1.2', '2.1']);
+    expect(rb.items().last.comment.body, contains('Units are missing in Table 2.'));
+    expect(app.repo.project(paper)!.status, 'revision', reason: '收到审稿意见，稿件进度改为返修');
+    expect(find.textContaining('共 3 条'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, '回复').first, 'We added a discussion of station density.');
+    await tester.tap(find.text('定稿').first);
+    await tester.pumpAndSettle();
+    expect(rb.progress().done, 1);
+    expect(rb.items().first.responseText, 'We added a discussion of station density.');
+    await tester.tap(find.text('加修改任务').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加'));
+    await tester.pumpAndSettle();
+    expect(rb.tasksOf(rb.items().first.comment.id).length, 1);
+    await tester.tap(find.byTooltip('导出回复信'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存回复信（Word）'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('待回复 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('1.1'), findsNothing, reason: '只看待回复的');
+    await tester.pump(const Duration(seconds: 5));
+
+    // 问题页里审稿意见按论文归成一组
+    await pumpApp(tester, size: const Size(1200, 900), app: app, home: const QuestionsPage());
+    expect(find.textContaining('审稿意见 · 山地降水订正方法论文'), findsOneWidget);
+
+    // 人物页导出问答集
+    await pumpApp(tester, size: const Size(1200, 900), app: app, home: _Pushed(PersonPage(personId: s.lin)));
+    await tester.tap(find.descendant(of: find.byType(AppBar), matching: find.byIcon(Icons.more_vert)).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('导出问答集（问 TA 的问题和答案）'));
+    await tester.pumpAndSettle();
+    expect(find.text('林老师 问答集'), findsOneWidget);
+    expect(find.text('还没有问答'), findsOneWidget);
+    await tester.tap(find.text('附上还没答案的问题'));
+    await tester.pumpAndSettle();
+    expect(find.text('共 1 个问题，有答案的 0 个'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+
+    // 周期行动：记录页设重复，列表上有标记
+    final act = app.notes.addEntry(kind: Kind.action, body: '交周报', owner: app.notes.meId);
+    await pumpApp(tester, size: const Size(1200, 900), app: app, home: _Pushed(EntryPage(entryId: act)));
+    await tester.tap(find.text('不重复'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('每周').last);
+    await tester.pumpAndSettle();
+    expect(app.repo.entry(act)!.repeat, 'weekly');
+    expect(app.repo.entry(act)!.due, isNotEmpty, reason: '没有截止日的从今天开始');
+    expect(find.textContaining('每周（完成后自动排下一次）'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+
+    // 联动设置页、首页的 ReviewMe 本周重点
+    final hubDir = p.join(tmp.path, 'LinkHub');
+    app.settings.set('linkage_enabled', true);
+    app.settings.set('linkage_dir', hubDir);
+    Directory(p.join(hubDir, 'reviewme')).createSync(recursive: true);
+    File(p.join(hubDir, 'reviewme', 'plan.json')).writeAsStringSync(
+      jsonEncode({
+        'format': 'reviewme-plan',
+        'version': 1,
+        'today': '2026-12-11',
+        'goals': [],
+        'week': {
+          'period': '2026-W50',
+          'done': 1,
+          'total': 2,
+          'items': [
+            {'id': 'a', 'title': '写第三章方法', 'done': false, 'today': true},
+            {'id': 'b', 'title': '组会汇报', 'done': true, 'today': false},
+          ],
+        },
+        'habits': [],
+      }),
+    );
+    await pumpApp(tester, size: const Size(1200, 900), app: app, home: const _Pushed(LinkageSettingsPage()));
+    expect(find.text('联动其他软件'), findsOneWidget);
+    expect(find.textContaining('InterviewMate'), findsWidgets);
+    await pumpApp(tester, app: app, home: const HomePage());
+    await tester.scrollUntilVisible(find.text('写第三章方法'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('本周重点（ReviewMe）'), findsOneWidget);
     await tester.pump(const Duration(seconds: 10));
   });
 }

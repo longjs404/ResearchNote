@@ -186,6 +186,10 @@ class _AppShellState extends State<AppShell> {
         await openPaper(ctx, t.id);
       case 'meeting':
         await openMeeting(ctx, t.id);
+      case 'entry':
+        await openEntry(ctx, t.id);
+      case 'search':
+        await nav.push(MaterialPageRoute<void>(builder: (_) => SearchPage(initial: EntryFilter(text: t.id))));
     }
   }
 
