@@ -97,6 +97,9 @@ LitDesk 每次同步 EndNote 后重写。
 | reviewme | review | 提交复盘 | detail 写周期 |
 | reviewme | task_done | 完成一项计划 | title，detail 写所属目标 |
 | reviewme | habit | 习惯打卡 | title 写习惯名，count |
+| interviewmate | meeting | 会议同传一次 | title 写记录名，minutes、count（句数），detail 写类型、语言、有没有纪要，link 为 `interviewmate://session?id=…` |
+| interviewmate | interview | 面试同传一次 | 同上 |
+| interviewmate | mock | 模拟面试一次 | 同上 |
 
 ## 8. 收件箱条目 `inbox/<to>/…json`
 
@@ -120,10 +123,16 @@ LitDesk 每次同步 EndNote 后重写。
 | decision | reviewme | 一个决定的草稿，text 写理由 | `confidence`（0–1）、`review_date` |
 | task | reviewme | 一项待办进 ReviewMe 的计划（先进收件箱，确认后加入） | `due`（日期，可空）、`period`（day、week、month，默认 week）、`goal`（目标名，可空） |
 | paper | litdesk | 请 LitDesk 定位或标记一篇文献 | `action`（open） |
+| vocab | interviewmate | 生词表里带中文的术语和短语（`kind` 为 term、phrase）进 InterviewMate 术语表，用于同传翻译统一用词和识别热词；已有的术语不改 | 同 hydrospeak 的 vocab |
+| note、comparison | interviewmate | 资料进 InterviewMate 知识库（`knowledge/LinkHub/`），AI 回答和表达助手参考；同一 `compare_id` 或 `id` 再发一次就覆盖 | `compare_id` |
 
 接收方在启动、窗口获得焦点和每 60 秒检查自己的收件箱：导入成功的移到 `done/`，格式不对的移到 `failed/` 并写 `.error.txt`。导入前可以让用户确认，也可以直接放进软件里的“收件箱”列表。
 
 ResearchNote 收到的条目：note、comparison 进收件箱并关联 refs 里的文献；question 进待问，`person` 按姓名或别名对上人物；action 进行动，带截止日和负责人；transcript 放进时间重叠的会议（`meeting` 指定时直接放进去，都没有就新建一场已结束的会议），作为一条记录，可以再让 AI 整理出决定、行动和问题。条目都带来源软件的标签和 `link`，在记录页可以点回去。
+
+ResearchNote 发出的条目：task、decision 的 `link` 是 `researchnote://entry?id=…`；sentence 的 `section` 写出处（会议名和日期、课题），`note` 写说话人；会前背景是发给 InterviewMate 的 note，`id` 固定为 `researchnote-meeting-<会议 id>`（同一场会再发一次覆盖旧的），text 是会议、参会人、课题、要谈的问题（有英文版的带上）和课题里最近的决定，`extra.meeting` 是会议 id，设了不发给 AI 的内容不写进去。会议页的“用 InterviewMate 同传”打开 `interviewmate://start?mode=meeting&title=<会议标题>&meeting=<会议 id>`。
+
+InterviewMate 发出的条目：transcript 在会议模式结束后自动发（设置里可关；面试记录只在记录页手动发），`title` 是记录名，`text` 依次是每句的时间、说话人、原文和译文，有纪要时附在 `---` 后面，`link` 为 `interviewmate://session?id=<记录文件夹名>`；从 `interviewmate://start` 链接开始的会话带上链接里的 `meeting`。sentence 是表达助手的英文表达或记录里的一句，`translation` 是中文，`section` 写“会议表达”或“面试表达”。review_note 是一次会话的复盘或纪要，`date` 为会话那天。
 
 ReviewMe 计划 `reviewme/plan.json`（ReviewMe 在计划、目标或打卡变化时重写）：
 
@@ -151,8 +160,9 @@ HydroSpeak 生词表 `vocab`（LitDesk 从论文里挑生词发给 HydroSpeak）
 - 条目字段沿用 HydroSpeak Hub `vocab.py` 里 `select()` 的输出。`kind` 取 term、word、phrase；`key` 是小写原形，用来去重；`zh`、`ipa` 可空，HydroSpeak 用自己的词典补；`level` 是挑词难度 1–3；`rank` 是词频排名（术语为 0）；`ref` 是 `refs` 的下标；`page` 是 PDF 页码，来自 md 要点时为 0；`note`、`examples` 可选。
 - `list_id` 是稳定的词表 id（例如 `paper-12`、`compare-3`）。同一个 `from` + `list_id` 再发一次就更新 HydroSpeak 里同一本单词本：新词加入，已有的词更新释义和例句，新条目里没有的词保留。没有 `list_id` 时按 `list` 名字对应。一条最多 300 个词，更多就拆成几条同 `list_id` 的条目。
 - HydroSpeak 电脑版和 HydroSpeak Hub 都处理 `vocab`，谁先看到谁导入。单词本和词的 id 只由 `from`、`list_id`、`key` 决定，重复导入结果相同。导入后随 HydroSpeak 的同步到手机；Hub 和 LitDesk 在同一台电脑时，电脑版没开也能到手机。`sentence` 只由电脑版处理。
+- 联动目录里没有 `apps/hydrospeak.json` 时（电脑版没装或没开过），Hub 登记一份，`accepts` 只有 `vocab`，并带 `"via": "hub"`；电脑版启动后改写成完整的。
 
-HydroSpeak 词汇状态 `hydrospeak/words.json`（HydroSpeak 在标认识、学新词后重写）：
+HydroSpeak 词汇状态 `hydrospeak/words.json`（HydroSpeak 电脑版在标认识、学新词后重写；电脑版没开时 HydroSpeak Hub 按同步数据重写，手机上的进度也算在内）：
 
 ```json
 {"format": "hydrospeak-words", "version": 1, "updated": "…", "known": ["runoff", "…"], "learning": ["evapotranspiration", "…"]}
@@ -167,18 +177,25 @@ HydroSpeak 词汇状态 `hydrospeak/words.json`（HydroSpeak 在标认识、学�
 | `litdesk://paper?doi=…&enl=…&title=…` | 打开文献详情（按第 4 节规则匹配） |
 | `litdesk://compare?id=…` | 打开对比 |
 | `litdesk://search?q=…` | 检索 |
+| `litdesk://plan` | 打开阅读计划看板 |
+| `litdesk://stats?tab=…` | 打开统计，`tab` 取 reading（阅读看板）、authors（作者统计）、terms（数据与方法） |
+| `litdesk://words?list=…` | 打开某张生词表（`list` 是生词表的 `list_id`） |
+| `litdesk://settings` | 打开设置 |
 | `researchnote://paper?doi=…&enl=…&title=…` | 打开这篇文献的讨论记录 |
 | `researchnote://meeting?id=…` | 打开会议 |
 | `researchnote://entry?id=…` | 打开一条记录（行动、决定、问题等）；`id=day-YYYY-MM-DD` 打开那天的科研日志 |
 | `researchnote://search?q=…` | 在 ResearchNote 里搜索 |
 | `hydrospeak://paper?enl=…&doi=…` | 精读这篇 |
 | `hydrospeak://sentences` | 句子本 |
-| `hydrospeak://wordbook?list=…&from=litdesk` | 打开某本单词本（`from` 默认 litdesk；不带参数打开单词本页） |
+| `hydrospeak://wordbook?list=…&from=litdesk` | 打开某本单词本（`from` 默认 litdesk；不带参数打开单词本页；`book=…` 直接给单词本 id，内置的有 `hydromet-core`、`academic-writing`、`ai-data`、`life-abroad`） |
 | `reviewme://review?period=day&date=2026-12-11` | 打开某期复盘，period 取 day、week、month、year、3y、5y、10y |
 | `reviewme://decision?id=…` | 打开决定 |
 | `reviewme://quick` | 打开今日速填（小窗口只填当天的日复盘） |
 | `reviewme://plan?period=week&date=2026-12-11` | 打开某周（或 day、month）的计划 |
 | `reviewme://goal?id=…` | 打开目标 |
+| `interviewmate://session?id=…` | 打开一次同传记录（`id` 是记录文件夹名，例如 `20261211_190731_meeting`） |
+| `interviewmate://records` | 打开记录页 |
+| `interviewmate://start?mode=meeting&title=…&meeting=…` | 开始同传，`mode` 取 meeting、interview；`title` 是记录名；`meeting` 是 ResearchNote 会议 id，结束后逐句记录直接放进这场会议。已经在同传时把这两项记到当前会话上 |
 
 参数值用 UTF-8 百分号编码。Windows 上每个软件启动时（设置里可关）在 `HKCU\Software\Classes\<scheme>` 登记：默认值 `URL:<名字> Protocol`，空字符串值 `URL Protocol`，`shell\open\command` 为 `"<exe 路径>" "%1"`。软件只允许单实例，第二次启动把链接转给正在运行的窗口。安卓用 intent-filter 登记同一个 scheme。
 
@@ -190,7 +207,8 @@ ResearchNote 连接码（`RN1.` + base64url(zlib(JSON))，见 researchnote 仓�
 
 | 软件 | 写 | 读 | 链接 |
 |---|---|---|---|
-| LitDesk | library、comparisons、activity、发 note/comparison/sentence/review_note | researchnote/papers.json、inbox/litdesk | litdesk:// |
-| ResearchNote | researchnote/papers.json、activity、发 sentence/task/decision/review_note | litdesk/library.json、litdesk/comparisons.json、reviewme/plan.json、inbox/researchnote（note、comparison、question、action、transcript） | researchnote://（paper、meeting、entry、search；安卓也登记） |
-| HydroSpeak | activity、hydrospeak/words.json | inbox/hydrospeak（sentence、vocab；Hub 也读 vocab） | hydrospeak:// |
+| LitDesk | library、comparisons、activity、发 note/comparison/sentence/review_note/vocab/task/question | researchnote/papers.json、hydrospeak/words.json、reviewme/plan.json、inbox/litdesk（paper） | litdesk://（paper、compare、search、plan、stats、words、settings） |
+| ResearchNote | researchnote/papers.json、activity、发 sentence/task/decision/review_note、发 note 给 InterviewMate（会前背景） | litdesk/library.json、litdesk/comparisons.json、reviewme/plan.json、inbox/researchnote（note、comparison、question、action、transcript） | researchnote://（paper、meeting、entry、search；安卓也登记）；会议页打开 interviewmate://start |
+| HydroSpeak | activity、hydrospeak/words.json、发 task（本周背词计划） | inbox/hydrospeak（sentence、vocab；Hub 也读 vocab） | hydrospeak://（paper、sentences、wordbook） |
 | ReviewMe | activity、reviewme/plan.json | 所有 activity、inbox/reviewme | reviewme:// |
+| InterviewMate | activity、发 transcript/sentence/review_note | inbox/interviewmate（vocab、note、comparison） | interviewmate://（session、records、start） |

@@ -23,7 +23,7 @@ class LinkageSettingsPage extends StatelessWidget {
     'litdesk': '读它的文献库和对比，文献页显示已读、要点和对比；收它发来的笔记、对比结论和问题',
     'hydrospeak': '记录的英文版、会前英语准备的句子发到它的句子本；文献页可以跳去精读',
     'reviewme': '行动加入它的计划，决定进它的决定日志，会议纪要和科研日志记入当天复盘；首页显示它的本周重点',
-    'interviewmate': '收它的同传逐句记录，放进对应的会议',
+    'interviewmate': '会议页直接开始它的同传，议程和背景发到它的知识库；同传结束后逐句记录回到对应的会议',
   };
 
   @override

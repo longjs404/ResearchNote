@@ -393,4 +393,66 @@ void main() {
     hub.register(force: true);
     expect(f.readAsStringSync(), isNot(contains('updated_marker')));
   });
+
+  test('1.4 InterviewMate：同传链接带会议 id；会前背景进它的知识库，同一场会 id 不变；逐句记录回到这场会', () {
+    final hub = app.linkhub;
+    final wang = app.notes.createPerson(name: '王老师');
+    final secret = app.notes.createPerson(name: '保密的人');
+    app.notes.updatePerson(secret, {'noai': true});
+    final proj = app.notes.createProject(name: '山地降水');
+    final m = app.notes.createMeeting(title: 'Meeting with Prof. Smith', mtype: '一对一', attendees: {wang, secret}, projects: {proj});
+    final q = app.notes.addEntry(
+      kind: Kind.question,
+      body: '雨量站日累计用哪个时区？',
+      extra: {'en': 'Which time zone do the gauge daily totals use?'},
+    );
+    final hidden = app.notes.addEntry(kind: Kind.question, body: '不发给 AI 的问题', extra: {'noai': true});
+    app.notes.addAgenda(m, [q, hidden]);
+    app.notes.addEntry(kind: Kind.decision, body: '背景场用 ERA5-Land', rationale: '分辨率更高', projects: {proj});
+    final meeting = app.repo.meeting(m)!;
+    expect(
+      interviewMateStartLink(meeting),
+      'interviewmate://start?mode=meeting&title=Meeting%20with%20Prof.%20Smith&meeting=${Uri.encodeComponent(m)}',
+    );
+
+    registerApp('interviewmate', ['vocab', 'note', 'comparison']);
+    expect(hub.canSend('interviewmate', 'note'), isTrue);
+    final item = readItem(hub.sendMeetingBrief(meeting));
+    expect(item['to'], 'interviewmate');
+    expect(item['kind'], 'note');
+    expect(item['id'], 'researchnote-meeting-$m');
+    expect(item['link'], 'researchnote://meeting?id=$m');
+    final text = item['text'] as String;
+    expect(text, contains('王老师'));
+    expect(text, contains('山地降水'));
+    expect(text, contains('Which time zone do the gauge daily totals use?'));
+    expect(text, contains('背景场用 ERA5-Land（分辨率更高）'));
+    expect(text, isNot(contains('保密的人')));
+    expect(text, isNot(contains('不发给 AI 的问题')));
+    expect(readItem(hub.sendMeetingBrief(meeting))['id'], item['id'], reason: '再发一次覆盖知识库里的同一份');
+
+    // InterviewMate 结束同传后发回：带着会议 id，时间是本地时间
+    final inbox = Directory(p.join(hubDir, 'inbox', 'researchnote'))..createSync(recursive: true);
+    File(p.join(inbox.path, '20261212-100500-interviewmate-eeeeee.json')).writeAsStringSync(
+      jsonEncode({
+        'format': 'linkhub-item',
+        'version': 1,
+        'id': 'e1',
+        'from': 'interviewmate',
+        'to': 'researchnote',
+        'created': '2026-12-12T10:05:00',
+        'kind': 'transcript',
+        'title': 'Meeting with Prof. Smith',
+        'text': '**[00:05] Smith**：Shall we start with the gauges?\n> 我们先从雨量站开始？\n\n---\n\n纪要：确认用北京时间日界。',
+        'link': 'interviewmate://session?id=20261212_090000_meeting',
+        'extra': {'started': '2026-12-12T09:00:00', 'ended': '2026-12-12T10:00:00', 'lang': 'en>zh', 'meeting': m},
+      }),
+    );
+    expect(hub.importInbox(), 1);
+    final t = app.repo.entriesOfMeeting(m).single;
+    expect(t.origin, 'interviewmate');
+    expect(t.ext, 'interviewmate://session?id=20261212_090000_meeting');
+    expect(t.body, contains('Shall we start with the gauges?'));
+    expect(appOfLink(t.ext), 'InterviewMate');
+  });
 }

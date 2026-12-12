@@ -547,7 +547,8 @@ class Notes {
     Map<String, Object?> extra = const {},
     DateTime? now,
   }) {
-    final q = parseQuick(text, now: now);
+    // 日期按存储的时钟算（平时就是当前时间；测试里是固定时间），“周五前”才不会随运行日期变
+    final q = parseQuick(text, now: now ?? store.clock.now());
     final k = q.kind ?? kind;
     final body = q.body.isEmpty ? text.trim() : q.body;
     var who = owner;

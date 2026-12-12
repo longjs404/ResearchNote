@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../core/model.dart';
 import '../core/notes.dart';
 import '../core/papers.dart';
+import '../core/repo.dart';
 import '../core/util.dart';
 import 'settings.dart';
 
@@ -57,6 +58,10 @@ String titleKey(String t) => t.toLowerCase().replaceAll(RegExp(r'[^a-z0-9一-鿿
 String entryLink(String id) => 'researchnote://entry?id=${Uri.encodeQueryComponent(id)}';
 
 String meetingLink(String id) => 'researchnote://meeting?id=${Uri.encodeQueryComponent(id)}';
+
+/// 用 InterviewMate 同传这场会：会议模式，记录名用会议标题，结束后逐句记录发回这场会议（协议第 9 节）。
+String interviewMateStartLink(Meeting m) =>
+    'interviewmate://start?mode=meeting&title=${Uri.encodeComponent(m.displayTitle)}&meeting=${Uri.encodeComponent(m.id)}';
 
 /// 文字里的别的软件的链接（litdesk://、reviewme://、hydrospeak://、interviewmate://）。
 final _appLinkRe = RegExp(r'\b(litdesk|reviewme|hydrospeak|interviewmate)://[^\s)）\]】>"，。；]+', caseSensitive: false);
@@ -423,6 +428,7 @@ class LinkHubService extends ChangeNotifier {
   static final _rand = Random.secure();
 
   /// 发一条给别的软件（写到联动目录的 inbox 里对方的文件夹），返回文件路径。
+  /// [id] 不给就随机；同一份资料要让对方覆盖旧的（例如 InterviewMate 知识库）时给固定的 id。
   String send({
     required String to,
     required String kind,
@@ -431,17 +437,18 @@ class LinkHubService extends ChangeNotifier {
     List<PaperRef> refs = const [],
     String link = '',
     Map<String, Object?> extra = const {},
+    String? id,
     DateTime? now,
   }) {
     final t = (now ?? DateTime.now()).toLocal();
     const hex = '0123456789abcdef';
-    final id = List.generate(12, (_) => hex[_rand.nextInt(16)]).join();
+    final rand = List.generate(12, (_) => hex[_rand.nextInt(16)]).join();
     final stamp = '${t.year}${two(t.month)}${two(t.day)}-${two(t.hour)}${two(t.minute)}${two(t.second)}';
-    final rel = 'inbox/$to/$stamp-$linkAppId-${id.substring(0, 6)}.json';
+    final rel = 'inbox/$to/$stamp-$linkAppId-${rand.substring(0, 6)}.json';
     writeJson(rel, {
       'format': 'linkhub-item',
       'version': 1,
-      'id': id,
+      'id': id ?? rand,
       'from': linkAppId,
       'to': to,
       'created': isoLocal(t),
@@ -541,6 +548,61 @@ class LinkHubService extends ChangeNotifier {
   /// 记入 ReviewMe 某天（或某期）的复盘。
   String sendReviewNote({required String title, required String text, required DateTime date, String period = 'day', String link = '', List<PaperRef> refs = const []}) =>
       send(to: 'reviewme', kind: 'review_note', title: title, text: text, refs: refs, link: link, extra: {'date': fmtDate(date), 'period': period});
+
+  /// 会前背景：会议、参会人、课题、要谈的问题（有英文版的带上）、这些课题最近的决定。
+  /// 发给 InterviewMate 的知识库，同传时 AI 回答和表达助手参考；设了不发给 AI 的记录、人物、课题不写。
+  String meetingBrief(Meeting m) {
+    final repo = notes.repo;
+    final people = [
+      for (final id in repo.attendees(m.id))
+        if (repo.person(id) case final Person x when !x.noai && !x.isMe) x.name,
+    ];
+    final projectIds = repo.meetingProjects(m.id);
+    final projects = [
+      for (final id in projectIds)
+        if (repo.project(id) case final Project x when !x.noai) x.name,
+    ];
+    final agenda = notes.aiFilter([
+      for (final id in repo.agenda(m.id))
+        if (repo.entry(id) case final Entry e when !e.deleted) e,
+    ]);
+    final decisions = projectIds.isEmpty
+        ? const <Entry>[]
+        : notes.aiFilter(
+            repo.entries(EntryFilter(kinds: const {Kind.decision}, projectIds: projectIds.toSet(), limit: 8)),
+          );
+    final b = StringBuffer('# ${m.displayTitle}\n\n');
+    b.writeln('- 时间：${fmtDateTime(m.startTime)}');
+    if (m.mtype.isNotEmpty) b.writeln('- 类型：${m.mtype}');
+    if (people.isNotEmpty) b.writeln('- 参会人：${people.join('、')}');
+    if (projects.isNotEmpty) b.writeln('- 课题：${projects.join('、')}');
+    if (agenda.isNotEmpty) {
+      b.writeln('\n## 要谈的事\n');
+      for (final (i, e) in agenda.indexed) {
+        b.writeln('${i + 1}. ${e.body.trim().replaceAll('\n', ' ')}');
+        if (e.en.trim().isNotEmpty) b.writeln('   ${e.en.trim().replaceAll('\n', ' ')}');
+      }
+    }
+    if (decisions.isNotEmpty) {
+      b.writeln('\n## 课题里最近的决定\n');
+      for (final e in decisions) {
+        final why = e.rationale.trim().isEmpty ? '' : '（${clipText(e.rationale, 120)}）';
+        b.writeln('- ${fmtDate(e.createdTime)} ${e.body.trim().replaceAll('\n', ' ')}$why');
+      }
+    }
+    return b.toString();
+  }
+
+  /// 会前背景发到 InterviewMate 知识库；同一场会 id 固定，再发一次覆盖旧的。
+  String sendMeetingBrief(Meeting m) => send(
+    to: 'interviewmate',
+    kind: 'note',
+    id: 'researchnote-meeting-${m.id}',
+    title: '会前背景：${m.displayTitle}',
+    text: meetingBrief(m),
+    link: meetingLink(m.id),
+    extra: {'meeting': m.id},
+  );
 
   /// 会议纪要（不经过大模型）：摘要、决定、行动、没解决的问题。
   String meetingDigest(Meeting m) {

@@ -169,14 +169,22 @@ List<Widget> sourceLinkChips(BuildContext context, Entry e) {
 
 List<PopupMenuEntry<String>> meetingLinkMenu(AppState app, Meeting m) {
   final hub = app.linkhub;
-  if (!hub.enabled || m.planned) return const [];
+  if (!hub.enabled) return const [];
   final entries = app.repo.entriesOfMeeting(m.id);
+  final upcoming = m.planned || m.live;
   final items = <PopupMenuEntry<String>>[
-    if (hub.canSend('reviewme', 'review_note')) const PopupMenuItem(value: 'link_review', child: Text('记入当天复盘（ReviewMe）')),
-    if (hub.canSend('reviewme', 'task') && entries.any((e) => e.kind == Kind.action && e.open))
-      const PopupMenuItem(value: 'link_tasks', child: Text('行动加入 ReviewMe 本周计划')),
-    if (hub.canSend('hydrospeak', 'sentence') && entries.any((e) => hub.englishOf(e).isNotEmpty))
-      const PopupMenuItem(value: 'link_sentences', child: Text('英文表达发到 HydroSpeak 句子本')),
+    if (upcoming && hub.hasApp('interviewmate'))
+      const PopupMenuItem(value: 'link_im_start', child: Text('用 InterviewMate 同传（记录自动回到这场会）')),
+    if (upcoming && !m.noai && hub.canSend('interviewmate', 'note'))
+      const PopupMenuItem(value: 'link_im_brief', child: Text('议程和背景发到 InterviewMate（同传时参考）')),
+    if (!m.planned) ...[
+      if (hub.canSend('reviewme', 'review_note'))
+        const PopupMenuItem(value: 'link_review', child: Text('记入当天复盘（ReviewMe）')),
+      if (hub.canSend('reviewme', 'task') && entries.any((e) => e.kind == Kind.action && e.open))
+        const PopupMenuItem(value: 'link_tasks', child: Text('行动加入 ReviewMe 本周计划')),
+      if (hub.canSend('hydrospeak', 'sentence') && entries.any((e) => hub.englishOf(e).isNotEmpty))
+        const PopupMenuItem(value: 'link_sentences', child: Text('英文表达发到 HydroSpeak 句子本')),
+    ],
   ];
   return items.isEmpty ? const [] : [const PopupMenuDivider(), ...items];
 }
@@ -186,6 +194,11 @@ Future<bool> handleMeetingLinkMenu(BuildContext context, String v, Meeting m) as
   final hub = app.linkhub;
   final entries = app.repo.entriesOfMeeting(m.id);
   switch (v) {
+    case 'link_im_start':
+      await openAppLink(context, interviewMateStartLink(m));
+    case 'link_im_brief':
+      hub.sendMeetingBrief(m);
+      _sent(context, '已把议程和背景发到 InterviewMate 知识库，同传时 AI 回答和表达助手会参考');
     case 'link_review':
       hub.sendMeetingReview(m);
       _sent(context, '已把会议纪要发到 ReviewMe，记在 ${fmtDate(m.startTime)} 的复盘里');
