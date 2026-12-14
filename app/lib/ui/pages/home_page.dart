@@ -6,6 +6,7 @@ import '../../core/util.dart';
 import '../capture.dart';
 import '../common.dart';
 import '../entry_page.dart';
+import '../linkage_ui.dart';
 import '../widgets/audio_ui.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/sync_badge.dart';
@@ -155,6 +156,8 @@ class HomePage extends StatelessWidget {
                 ),
               ],
             ),
+            // 电脑上开了联动、ReviewMe 写了本周计划时显示
+            const ReviewMePlanCard(),
             for (final s in unplanned.take(2))
               Card(
                 child: ListTile(

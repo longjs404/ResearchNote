@@ -1,4 +1,5 @@
 import 'model.dart';
+import 'repeat.dart';
 import 'util.dart';
 
 /// 速记时的约定写法：开头的符号或“问：”之类定类型，正文里的“周五前”“12月10日”之类定截止日。
@@ -8,8 +9,10 @@ import 'util.dart';
 ///  * `>` `》` `[]` 待办：TODO → 行动（第一个 @人物 作负责人）
 ///  * `*` 想法：         → 想法
 ///  * 成果： 里程碑：    → 成果
+///
+/// 行动里写“每周五”“每两周三”“每月5号”“每天”“每个工作日”会设成周期行动（完成后自动排下一次）。
 class QuickParse {
-  const QuickParse({required this.body, this.kind, this.due = '', this.dueText = '', this.rationale = ''});
+  const QuickParse({required this.body, this.kind, this.due = '', this.dueText = '', this.rationale = '', this.repeat = ''});
 
   /// 去掉类型前缀后的正文（日期原样保留，读起来不缺字）。
   final String body;
@@ -24,13 +27,17 @@ class QuickParse {
   final String dueText;
   final String rationale;
 
-  bool get hasHint => kind != null || due.isNotEmpty || rationale.isNotEmpty;
+  /// 周期（repeatRules 的键）；只对行动生效。
+  final String repeat;
+
+  bool get hasHint => kind != null || due.isNotEmpty || rationale.isNotEmpty || (repeat.isNotEmpty && kind == Kind.action);
 
   /// 给输入框下方的提示：识别为 行动 · 截止 12月11日（周五）
   String hint() {
     final parts = <String>[
       if (kind != null) '识别为${kind!.label}',
       if (due.isNotEmpty) '截止 ${describeDay(due)}',
+      if (repeat.isNotEmpty && kind == Kind.action) '${repeatLabel(repeat)}重复',
       if (rationale.isNotEmpty) '理由已分开',
     ];
     return parts.join(' · ');
@@ -106,15 +113,20 @@ QuickParse parseQuick(String text, {DateTime? now, bool detectDue = true}) {
       if (rationale.isEmpty) rationale = '';
     }
   }
-  var due = '', dueText = '';
+  var due = '', dueText = '', repeat = '';
   if (detectDue) {
+    final r = findRepeat(body, now: now);
     final d = findDueDate(body, now: now);
-    if (d != null) {
+    if (r != null) {
+      repeat = r.$1;
+      due = fmtDate(r.$2);
+      dueText = r.$3;
+    } else if (d != null) {
       due = fmtDate(d.$1);
       dueText = d.$2;
     }
   }
-  return QuickParse(body: body, kind: kind, due: due, dueText: dueText, rationale: rationale);
+  return QuickParse(body: body, kind: kind, due: due, dueText: dueText, rationale: rationale, repeat: repeat);
 }
 
 // ───────────────────────── 中文日期 ─────────────────────────
@@ -345,4 +357,5 @@ List<(Entry, double)> similarEntries(
 }
 
 /// 方便调试：解析结果的单行描述。
-String describeParse(QuickParse p) => '${p.kind?.name ?? '-'}|${p.body}|${p.due}|${p.rationale}|${p.dueText}';
+String describeParse(QuickParse p) =>
+    '${p.kind?.name ?? '-'}|${p.body}|${p.due}|${p.rationale}|${p.dueText}${p.repeat.isEmpty ? '' : '|${p.repeat}'}';

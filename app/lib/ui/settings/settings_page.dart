@@ -57,7 +57,7 @@ class SettingsPage extends StatelessWidget {
             if (Platform.isWindows || app.linkhub.enabled)
               ListTile(
                 leading: const Icon(Icons.hub_outlined),
-                title: const Text('联动 LitDesk、HydroSpeak、ReviewMe'),
+                title: const Text('联动 LitDesk、HydroSpeak、ReviewMe、InterviewMate'),
                 subtitle: Text(app.linkhub.enabled ? '已开启 · ${app.linkhub.dir}' : '未开启'),
                 onTap: () => go(const LinkageSettingsPage()),
               ),

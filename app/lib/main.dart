@@ -22,8 +22,9 @@ Future<void> main(List<String> args) async {
   try {
     final state = await AppState.create();
     runApp(ChangeNotifierProvider<AppState>.value(value: state, child: const ResearchNoteApp()));
-    if (Platform.isWindows) {
-      // researchnote:// 链接：第一次启动带的和之后别的软件转过来的都从这里来（LitDesk 等，见 docs/LINKAGE.md）
+    if (Platform.isWindows || Platform.isAndroid) {
+      // researchnote:// 链接：第一次启动带的和之后别的软件转过来的都从这里来（LitDesk、ReviewMe 等，见 docs/LINKAGE.md）。
+      // 安卓上桌面小组件的 researchnote://widget/… 也会到这里，resolveLink 不认识，直接忽略
       AppLinks().uriLinkStream.listen((u) => state.linkhub.handleLink('$u'), onError: (_) {});
     }
     await state.startBackground();

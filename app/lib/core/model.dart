@@ -114,6 +114,8 @@ const specs = <String, EntitySpec>{
     'supersedes': FT.text, // 调整后的决定 → 被它取代的旧决定
     'noai': FT.bool,
     'en': FT.text, // 英文版（翻译后保存）
+    'ext': FT.text, // 别的软件里的出处（litdesk://…、reviewme://…），联动收进来的条目带着
+    'repeat': FT.text, // 周期行动：daily / weekdays / weekly / biweekly / monthly / monthend；完成后自动排下一次
     'deleted': FT.bool,
   }),
   ET.link: EntitySpec(ET.link, 'links', {
@@ -482,6 +484,8 @@ class Entry extends EntityRow {
   String get supersedes => asStr(raw['supersedes']);
   bool get noai => asBool(raw['noai']);
   String get en => asStr(raw['en']);
+  String get ext => asStr(raw['ext']);
+  String get repeat => asStr(raw['repeat']);
 
   DateTime get createdTime => fromMs(created);
 
