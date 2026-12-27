@@ -1,3 +1,4 @@
+import 'package:longjs_linkhub/plans.dart' as shared;
 import 'dart:io';
 
 import 'package:app_links/app_links.dart';
@@ -80,7 +81,10 @@ class _ResearchNoteAppState extends State<ResearchNoteApp> with WidgetsBindingOb
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: const AppShell(),
+      home: shared.PlanFrame(
+        root: context.select<AppState, String>((s) => s.linkhub.enabled ? s.linkhub.dir : ''),
+        child: const AppShell(),
+      ),
       // 应用锁：盖在所有页面和对话框上面
       builder: (context, child) => Consumer<AppState>(
         builder: (context, app, _) => Stack(

@@ -1,3 +1,4 @@
+import 'package:longjs_linkhub/linkhub.dart' as shared;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -21,25 +22,15 @@ import 'settings.dart';
 /// - 读 litdesk/library.json、litdesk/comparisons.json（文献页显示 LitDesk 状态和对比）、reviewme/plan.json（首页本周重点）；
 /// - 处理 researchnote://paper、meeting、entry、search 链接。
 const linkAppId = 'researchnote';
-const researchNoteAccepts = ['note', 'comparison', 'question', 'action', 'transcript'];
+const researchNoteAccepts = shared.noteKinds;
 
 /// 联动目录里各软件的名字。
-const linkAppNames = {
-  'litdesk': 'LitDesk',
-  'hydrospeak': 'HydroSpeak',
-  'reviewme': 'ReviewMe',
-  'interviewmate': 'InterviewMate',
-  'researchnote': 'ResearchNote',
-};
+const linkAppNames = shared.names;
 
 /// 别人发来的条目用的来源（origin），导出讨论记录时不再发回去。
-const linkOrigins = {'litdesk', 'hydrospeak', 'reviewme', 'interviewmate', 'linkhub'};
+const linkOrigins = {'litdesk', 'hydrospeak', 'reviewme', 'interviewmate', 'jobfinder', 'linkhub'};
 
-String defaultLinkHubDir() {
-  final env = Platform.environment;
-  final home = env['USERPROFILE'] ?? env['HOME'] ?? Directory.systemTemp.path;
-  return p.join(home, 'Documents', 'LinkHub');
-}
+String defaultLinkHubDir([String local = '']) => shared.directory(local);
 
 /// 带时区的本地时间：2026-12-11T12:06:00+08:00。
 String isoLocal(DateTime t) {
@@ -301,7 +292,6 @@ class LinkHubService extends ChangeNotifier {
   LitDeskLibrary? _library;
   (DateTime, List<LitDeskComparison>)? _comparisons;
   (DateTime, ReviewMePlan?)? _plan;
-  (DateTime, Map<String, Map<String, dynamic>>)? _apps;
   String _lastRegister = '';
   DateTime? _registeredAt;
   String lastError = '';
@@ -320,7 +310,7 @@ class LinkHubService extends ChangeNotifier {
 
   String get dir {
     final d = settings.get<String>('linkage_dir', '').trim();
-    return d.isEmpty ? defaultLinkHubDir() : d;
+    return defaultLinkHubDir(d);
   }
 
   set dir(String v) {
@@ -330,7 +320,6 @@ class LinkHubService extends ChangeNotifier {
     _library = null;
     _comparisons = null;
     _plan = null;
-    _apps = null;
     _lastRegister = '';
     _dirty = true;
     tick();
@@ -341,14 +330,7 @@ class LinkHubService extends ChangeNotifier {
   String _path(String rel) => p.joinAll([dir, ...rel.split('/')]);
 
   /// 先写 .tmp 再改名（协议第 1 节）。
-  void writeJson(String rel, Object data) {
-    final f = File(_path(rel));
-    f.parent.createSync(recursive: true);
-    final tmp = File('${f.path}.tmp');
-    tmp.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(data));
-    if (f.existsSync()) f.deleteSync();
-    tmp.renameSync(f.path);
-  }
+  void writeJson(String rel, Object data) => shared.writeJson(_path(rel), data);
 
   Map<String, dynamic>? readJson(String rel) {
     final f = File(_path(rel));
@@ -394,25 +376,7 @@ class LinkHubService extends ChangeNotifier {
   }
 
   /// 已登记的软件（apps/*.json）。按文件夹的修改时间缓存，界面上频繁调用也不每次读盘。
-  Map<String, Map<String, dynamic>> apps() {
-    final d = Directory(_path('apps'));
-    if (!d.existsSync()) return {};
-    DateTime stamp;
-    try {
-      stamp = d.statSync().modified;
-    } catch (_) {
-      stamp = DateTime.now();
-    }
-    final cached = _apps;
-    if (cached != null && cached.$1 == stamp) return cached.$2;
-    final out = <String, Map<String, dynamic>>{};
-    for (final f in d.listSync().whereType<File>().where((f) => f.path.endsWith('.json'))) {
-      final m = readJson('apps/${p.basename(f.path)}');
-      if (m != null && m['format'] == 'linkhub-app') out[asStr(m['app'])] = m;
-    }
-    _apps = (stamp, out);
-    return out;
-  }
+  Map<String, Map<String, dynamic>> apps() => shared.registered(dir);
 
   bool hasApp(String app) => enabled && apps().containsKey(app);
 
