@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:longjs_linkhub/local_model.dart' as suite;
 import 'package:http/http.dart' as http;
 
 import '../core/util.dart';
@@ -337,6 +338,12 @@ class LlmService {
     for (final id in order) {
       final c = await client(id);
       if (c != null) out.add(c);
+    }
+    if (out.isEmpty && suite.localEnabled) {
+      out.add(LlmClient(
+        spec: providerById('ollama')!, label: suite.localLabel,
+        baseUrl: suite.localBase, apiKey: '', model: suite.localModel, client: httpClient,
+      ));
     }
     return out;
   }
