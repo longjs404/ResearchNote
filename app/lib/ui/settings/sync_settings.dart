@@ -94,7 +94,9 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
     final info = ConnectionCode.parse(code);
     if (info.extra['target'] == 'reviewme') throw const FormatException('请使用 ResearchNote 的二维码');
     if (!await confirmPair(context, 'ResearchNote', info.hubUrls,
-        storage: info.oss != null, extra: info.extra.containsKey('llm') || info.passphrase.isNotEmpty)) return;
+        storage: info.oss != null, extra: info.extra.containsKey('llm') || info.passphrase.isNotEmpty)) {
+      return;
+    }
     if (!mounted) return;
     await app.sync.applyConnection(info);
     var llm = 0;
