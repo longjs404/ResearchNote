@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rn_sync/rn_sync.dart';
+import 'package:longjs_linkhub/pairing.dart';
 
 import '../../core/util.dart';
 import '../../sync/engine.dart';
@@ -91,6 +92,12 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
   Future<void> _applyCode(String code) async {
     final app = appOf(context, listen: false);
     final info = ConnectionCode.parse(code);
+    if (info.extra['target'] == 'reviewme') throw const FormatException('请使用 ResearchNote 的二维码');
+    if (!await confirmPair(context, 'ResearchNote', info.hubUrls,
+        storage: info.oss != null, extra: info.extra.containsKey('llm') || info.passphrase.isNotEmpty)) {
+      return;
+    }
+    if (!mounted) return;
     await app.sync.applyConnection(info);
     var llm = 0;
     if (info.extra['llm'] is Map) llm = await app.llm.importFromConnection(asMap(info.extra['llm']));
@@ -236,7 +243,7 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
                 if (Platform.isAndroid)
                   FilledButton.tonalIcon(
                     icon: const Icon(Icons.qr_code_scanner),
-                    label: const Text('扫码连接'),
+                    label: const Text('扫码填写地址和端口'),
                     onPressed: () async {
                       final code = await Navigator.of(context)
                           .push<String>(MaterialPageRoute(builder: (_) => const ScanPage()));

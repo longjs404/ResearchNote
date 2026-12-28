@@ -47,6 +47,11 @@ android {
 
     buildTypes {
         release {
+            // Earlier CI builds had ephemeral certificates. Give personal portable builds
+            // a separate application ID so they can coexist during the first migration.
+            if (signingConfigs.findByName("release") == null) {
+                applicationIdSuffix = ".portable"
+            }
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
