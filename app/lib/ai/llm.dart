@@ -339,10 +339,15 @@ class LlmService {
       final c = await client(id);
       if (c != null) out.add(c);
     }
-    if (out.isEmpty && suite.localEnabled) {
-      out.add(LlmClient(
+    if (suite.localEnabled) {
+      // A stock Ollama or LM Studio preset is not evidence of a running service.
+      // Preserve explicitly configured providers, then try the verified local engine.
+      final beforeDefault = out.indexWhere((c) =>
+        (c.spec.id == 'ollama' || c.spec.id == 'lmstudio') &&
+        config(c.spec.id).baseUrl.trim().isEmpty && config(c.spec.id).model.trim().isEmpty);
+      out.insert(beforeDefault < 0 ? out.length : beforeDefault, LlmClient(
         spec: providerById('ollama')!, label: suite.localLabel,
-        baseUrl: suite.localBase, apiKey: '', model: suite.localModel, client: httpClient,
+        baseUrl: suite.localBase, apiKey: '', model: suite.localModel, client: httpClient ?? suite.localClient(),
       ));
     }
     return out;

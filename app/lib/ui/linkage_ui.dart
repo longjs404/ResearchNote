@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:longjs_linkhub/local_model.dart' show openDesk;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
@@ -24,6 +25,8 @@ List<PopupMenuEntry<String>> entryLinkMenu(AppState app, Entry e) {
   final hub = app.linkhub;
   if (!hub.enabled || e.deleted) return const [];
   final items = <PopupMenuEntry<String>>[
+    if (e.kind == Kind.idea)
+      const PopupMenuItem(value: 'link_project', child: Text('推进科研想法 · 关联 LitDesk')),
     if (e.kind == Kind.action && e.open && hub.canSend('reviewme', 'task'))
       const PopupMenuItem(value: 'link_task', child: Text('加入 ReviewMe 计划')),
     if (e.kind == Kind.decision && hub.canSend('reviewme', 'decision'))
@@ -44,6 +47,8 @@ Future<bool> handleEntryLinkMenu(BuildContext context, String v, Entry e) async 
   final app = appOf(context, listen: false);
   final hub = app.linkhub;
   switch (v) {
+    case 'link_project':
+      await openDesk('idea', e.id);
     case 'link_task':
       await sendTaskFlow(context, e);
     case 'link_decision':

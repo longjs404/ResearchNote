@@ -173,7 +173,7 @@ const llmProviders = <ProviderSpec>[
   ProviderSpec(id: 'groq', label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', group: '国际'),
   ProviderSpec(
     id: 'ollama',
-    label: 'Ollama（本机模型）',
+    label: 'Ollama（需单独启动）',
     baseUrl: 'http://127.0.0.1:11434/v1',
     model: 'qwen3:8b',
     needsKey: false,
@@ -182,7 +182,7 @@ const llmProviders = <ProviderSpec>[
   ),
   ProviderSpec(
     id: 'lmstudio',
-    label: 'LM Studio（本机模型）',
+    label: 'LM Studio（需单独启动）',
     baseUrl: 'http://127.0.0.1:1234/v1',
     needsKey: false,
     group: '本地',
