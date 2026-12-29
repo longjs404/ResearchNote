@@ -164,8 +164,8 @@ class LocalSettings {
   String get deviceName => get<String>('device_name', '');
   set deviceName(String v) => set('device_name', v);
 
-  int get syncIntervalSec => get<int>('sync_interval', 60).clamp(15, 3600);
-  set syncIntervalSec(int v) => set('sync_interval', v);
+  int get syncMinutes => get<int>('sync_delay_minutes', 30).clamp(1, 1440);
+  set syncMinutes(int v) => set('sync_delay_minutes', v);
 
   bool get autoSync => get<bool>('auto_sync', true);
   set autoSync(bool v) => set('auto_sync', v);

@@ -31,17 +31,18 @@ class HubConfig {
   List<String> extraUrls;
 
   static HubConfig defaults() =>
-      HubConfig(port: 8765, token: randomToken(), dataDir: 'hub_data', allowLan: true, mirrorSeconds: 60);
+      HubConfig(port: 8765, token: randomToken(), dataDir: 'hub_data', allowLan: true, mirrorSeconds: 1800);
 
   Map<String, dynamic> toJson() => {
     '说明':
-        '端口、令牌、数据文件夹（相对 exe 所在文件夹）、是否允许局域网直连、与 OSS 镜像的间隔秒数；'
+        '端口、令牌、数据文件夹（相对 exe 所在文件夹）、是否允许局域网直连、新数据到达后等待的秒数，0 表示仅手动；'
         'oss 留 null 表示不连接 OSS。也可以在管理页（http://127.0.0.1:端口/admin）里改，改了立即生效。',
     'port': port,
     'token': token,
     'data_dir': dataDir,
     'allow_lan': allowLan,
     'mirror_seconds': mirrorSeconds,
+    'change_only': true,
     'extra_urls': extraUrls,
     'oss': oss?.toJson(),
   };
@@ -53,7 +54,7 @@ class HubConfig {
       token: (m['token'] as String?)?.trim().isNotEmpty == true ? (m['token'] as String).trim() : d.token,
       dataDir: (m['data_dir'] as String?)?.trim().isNotEmpty == true ? m['data_dir'] as String : d.dataDir,
       allowLan: m['allow_lan'] as bool? ?? true,
-      mirrorSeconds: ((m['mirror_seconds'] as num?)?.toInt() ?? 60).clamp(10, 3600),
+      mirrorSeconds: m['change_only'] == true ? ((m['mirror_seconds'] as num?)?.toInt() ?? 1800).clamp(0, 86400) : 1800,
       extraUrls: [for (final u in (m['extra_urls'] as List?) ?? const []) '$u'],
       oss: OssConfig.fromJson(m['oss']),
     );
@@ -102,7 +103,14 @@ class HubApp {
   HubServer? server;
   Timer? _mirrorTimer;
   bool _mirroring = false;
-  int _mirrorRuns = 0;
+  int _revision = 0;
+  File get _pending => File(p.join(baseDir, '.pending-mirror'));
+
+  void _received(String key) {
+    _revision++;
+    _pending.writeAsStringSync(DateTime.now().millisecondsSinceEpoch.toString());
+    _scheduleMirror();
+  }
   IOSink? _logSink;
   DateTime? startedAt;
 
@@ -175,6 +183,7 @@ class HubApp {
       allowLan: config.allowLan,
       log: log,
       extra: HubAdmin(this).handle,
+      onWrite: _received,
     );
     try {
       await s.start();
@@ -192,10 +201,11 @@ class HubApp {
   void _scheduleMirror() {
     _mirrorTimer?.cancel();
     _mirrorTimer = null;
-    if (config.oss != null) {
-      _mirrorTimer = Timer.periodic(Duration(seconds: config.mirrorSeconds), (_) => mirrorOnce());
-      unawaited(mirrorOnce(blobs: true));
-    }
+    if (config.oss == null || config.mirrorSeconds == 0 || !_pending.existsSync()) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final last = int.tryParse(_pending.readAsStringSync()) ?? now;
+    final delay = last + config.mirrorSeconds * 1000 - now;
+    _mirrorTimer = Timer(Duration(milliseconds: delay < 0 ? 0 : delay), () => mirrorOnce(blobs: true));
   }
 
   /// 管理页“保存”：端口、局域网、镜像间隔、额外地址、OSS。端口变了就换到新端口重新监听（先试新端口，成功了再关旧的）。
@@ -208,7 +218,7 @@ class HubApp {
     }
     if (m.containsKey('allowLan')) config.allowLan = m['allowLan'] == true;
     if (m.containsKey('mirrorSeconds')) {
-      config.mirrorSeconds = ((m['mirrorSeconds'] as num?)?.toInt() ?? 60).clamp(10, 3600);
+      config.mirrorSeconds = ((m['mirrorSeconds'] as num?)?.toInt() ?? 1800).clamp(0, 86400);
     }
     if (m.containsKey('extraUrls')) {
       config.extraUrls = [for (final u in (m['extraUrls'] as List? ?? const [])) '$u'.trim()]
@@ -378,15 +388,19 @@ class HubApp {
     }
   }
 
-  /// 与 OSS 互相补齐一次。附件每 10 次补一次（列举附件开销大一些）。
+  /// 与 OSS 互相补齐一次。仅由本地写入或用户手动触发。
   Future<MirrorReport?> mirrorOnce({bool force = false, bool blobs = false}) async {
     final oss = config.oss;
-    if (oss == null || (_mirroring && !force)) return null;
+    if (oss == null || _mirroring) return null;
+    _mirrorTimer?.cancel();
+    final started = _revision;
     _mirroring = true;
     final remote = OssRemote(oss);
     try {
-      final rep = await mirrorStores(FolderRemote(dataPath), remote, blobs: blobs || _mirrorRuns % 10 == 0);
-      _mirrorRuns++;
+      final rep = await mirrorStores(FolderRemote(dataPath), remote, blobs: blobs || force);
+      if (started == _revision && rep.errors.isEmpty && _pending.existsSync()) {
+        _pending.deleteSync();
+      }
       lastMirrorAt = DateTime.now();
       lastMirrorText =
           '${lastMirrorAt.toString().substring(11, 19)} ${rep.errors.isEmpty ? '正常' : '有 ${rep.errors.length} 个错误'}：$rep';

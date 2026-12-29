@@ -111,7 +111,7 @@ class DataSettingsPage extends StatelessWidget {
                 if (f == null) return;
                 final (ops, blobs) = await Exporter.restore(app.store, app.blobs, await f.readAsBytes());
                 if (context.mounted) toast(context, '已恢复：新增 $ops 条改动、$blobs 个附件');
-                await app.sync.syncNow();
+                if (ops > 0 || blobs > 0) app.sync.schedule(restored: true);
               }),
             ),
             SectionHeader('冲突（${conflicts.length}）'),
