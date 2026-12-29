@@ -1,8 +1,8 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:longjs_linkhub/change_sync.dart';
 import 'package:rn_sync/rn_sync.dart';
 
 import '../core/util.dart';
@@ -29,12 +29,26 @@ class SyncController extends ChangeNotifier {
 
   /// 这台电脑自己运行着 Hub 时，直接读写 Hub 的文件夹（不经 HTTP）。
   FolderRemote? localHubStore;
+  Future<void> Function()? beforeHubSync;
+  static const _hubChange = 'linkhub.sync.inbound';
+  int _inboundRevision = 0;
+
+  void hubChanged() {
+    if (_closed) return;
+    _inboundRevision++;
+    engine.store.db.setMeta(_hubChange, '1');
+    schedule(restored: true);
+  }
 
   bool _running = false;
-  bool _again = false;
-  Timer? _timer;
-  Timer? _debounce;
-  bool _fast = false;
+  late final ChangeSync _queue = ChangeSync(
+    read: engine.store.db.meta,
+    write: engine.store.db.setMeta,
+    ready: () => settings.autoSync && hasRemotes && cipherError == null,
+    minutes: () => settings.syncMinutes,
+    run: () => syncNow(manual: false),
+  );
+  bool _closed = false;
   DateTime? lastSyncAt;
   DateTime? lastAttemptAt;
   final Map<String, RemoteSyncResult> lastResults = {};
@@ -226,62 +240,54 @@ class SyncController extends ChangeNotifier {
     if (log.length > 80) log.removeLast();
   }
 
-  Future<void> syncNow() async {
-    if (_running) {
-      _again = true;
-      return;
-    }
-    final list = remotes();
-    if (list.isEmpty || cipherError != null) {
-      notifyListeners();
-      return;
-    }
+  Future<void> syncNow({bool manual = true}) async {
+    if (_closed || _running || !hasRemotes || cipherError != null) return;
+    _queue.begin();
     _running = true;
     lastAttemptAt = DateTime.now();
     notifyListeners();
+    var success = false;
     try {
-      do {
-        _again = false;
+      final inbound = _inboundRevision;
+      final bridge = beforeHubSync;
+      if (bridge != null && (manual || engine.store.db.meta(_hubChange) == '1')) {
+        await bridge();
+      }
+      final list = remotes();
+      try {
+        var allOk = list.isNotEmpty;
         for (final r in list) {
           final res = await engine.sync(r, downloadBlobLimit: autoDownloadBlobs ? 20 : 0);
           lastResults[r.id] = res;
-          if (res.ok) lastSyncAt = DateTime.now();
-          if (!res.ok || res.summary != '已是最新') _log('${r.label}：${res.summary}');
-          await _closeAll([r]);
+          if (!res.ok) allOk = false;
+          if (!res.ok || res.summary != '已是最新') _log('${r.label} · ${res.summary}');
         }
-      } while (_again);
+        success = allOk;
+        if (allOk && bridge != null && inbound == _inboundRevision && engine.store.db.meta(_hubChange) == '1') {
+          engine.store.db.setMeta(_hubChange, '');
+        }
+      } finally {
+        await _closeAll(list);
+      }
+      if (success) lastSyncAt = DateTime.now();
     } catch (e) {
-      _log('同步出错：$e');
+      success = false;
+      _log('同步出错 · $e');
     } finally {
       _running = false;
-      notifyListeners();
+      _queue.finish(success);
+      if (!_closed) notifyListeners();
     }
   }
 
-  /// 本地有改动后稍等几秒再推（连续记录时合并成一次）。
-  void schedule({Duration delay = const Duration(seconds: 8)}) {
-    if (!settings.autoSync || !hasRemotes) {
-      notifyListeners();
-      return;
-    }
-    _debounce?.cancel();
-    _debounce = Timer(delay, syncNow);
+  void schedule({bool restored = false}) {
+    if (_closed || (!restored && pending == 0)) return;
+    _queue.changed();
     notifyListeners();
   }
 
   void start() {
-    _timer?.cancel();
-    _timer = null;
-    if (!settings.autoSync || !hasRemotes) return;
-    final interval = Duration(seconds: _fast ? 20 : settings.syncIntervalSec);
-    _timer = Timer.periodic(interval, (_) => syncNow());
-  }
-
-  /// 会议页开着时加快同步（两台设备同时记同一场会）。
-  set fast(bool v) {
-    if (_fast == v) return;
-    _fast = v;
-    start();
+    if (!_closed) _queue.resume(unsent: pending > 0);
   }
 
   Future<String> test(String id) async {
@@ -325,8 +331,8 @@ class SyncController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _timer?.cancel();
-    _debounce?.cancel();
+    _closed = true;
+    _queue.dispose();
     super.dispose();
   }
 }

@@ -232,12 +232,11 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  /// 启动后台任务：读同步配置、定时同步、需要时启动本机 Hub。
+  /// 启动后台任务：读同步配置、恢复待同步计时、需要时启动本机 Hub。
   Future<void> startBackground() async {
     _background = true;
     await sync.load();
     sync.start();
-    unawaited(sync.syncNow());
     final h = hub;
     if (h != null && h.enabled) await h.start();
     unawaited(native.setSecure(lock.enabled && lock.secure));
@@ -255,7 +254,7 @@ class AppState extends ChangeNotifier {
 
   /// 回到前台：同步、补转写、需要时备份。
   void onResume() {
-    unawaited(sync.syncNow());
+    if (_background) sync.start();
     lock.onForeground();
     if (!_background) return;
     unawaited(backup.runIfDue());

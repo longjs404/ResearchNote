@@ -1,6 +1,6 @@
-; ResearchNote Windows 安装包（Inno Setup 6）。CI 里用：ISCC /DAppVersion=1.4.1 /DBuildNumber=12 ResearchNote.iss
+; ResearchNote Windows 安装包（Inno Setup 6）。CI 里用：ISCC /DAppVersion=1.4.2 /DBuildNumber=12 ResearchNote.iss
 #ifndef AppVersion
-  #define AppVersion "1.4.1"
+  #define AppVersion "1.4.2"
 #endif
 #ifndef BuildNumber
   #define BuildNumber "0"

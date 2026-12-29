@@ -76,9 +76,11 @@ class HubServer {
     this.log,
     this.maxBodyBytes = 200 * 1024 * 1024,
     this.extra,
+    this.onWrite,
   });
 
   final RemoteStore store;
+  final void Function(String key)? onWrite;
 
   /// 令牌（管理页可以重置，不用重启）。
   String token;
@@ -201,6 +203,7 @@ class HubServer {
               }
             }
             await store.put(key, builder.takeBytes());
+            if (key.startsWith('ops/') || key.startsWith('blobs/')) onWrite?.call(key);
             await _json(res, 200, {'ok': true});
             return;
           case 'DELETE':

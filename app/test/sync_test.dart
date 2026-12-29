@@ -180,6 +180,25 @@ void main() {
     expect(b.snapshot(), a.snapshot());
   });
 
+  test('不同设备上传同一附件只存一次，远端清空可以补回', () async {
+    final oss = MemoryRemote(id: 'oss');
+    final a = Dev('pcaaaaaaaaaa', tmp), b = Dev('phbbbbbbbbbb', tmp);
+    final bytes = utf8.encode('same PDF content');
+    final sha = await a.blobs.addBytes(bytes);
+    await b.blobs.addBytes(bytes);
+    for (final d in [a, b]) {
+      final e = d.notes.addEntry(kind: Kind.note, body: d.id);
+      d.notes.addAttachment(owner: e, name: '${d.id}.pdf', mime: 'application/pdf', size: bytes.length, sha: sha);
+    }
+    expect((await a.sync(oss)).blobsUp, 1);
+    final original = oss.objects[blobKey(sha)];
+    expect((await b.sync(oss)).blobsUp, 0);
+    expect(oss.objects[blobKey(sha)], same(original));
+    oss.objects.clear();
+    expect((await b.sync(oss)).blobsUp, 1);
+    expect((await b.sync(oss)).blobsUp, 0);
+  });
+
   test('附件：上传加密内容，另一台设备按需下载并校验', () async {
     final oss = MemoryRemote(id: 'oss');
     final a = Dev('pcaaaaaaaaaa', tmp), b = Dev('phbbbbbbbbbb', tmp);

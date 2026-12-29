@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:rn_sync/rn_sync.dart';
 
@@ -18,9 +16,7 @@ class HubController extends ChangeNotifier {
   final SyncController sync;
 
   HubServer? _server;
-  Timer? _mirrorTimer;
   bool _mirroring = false;
-  int _mirrorRuns = 0;
   MirrorReport? lastMirror;
   DateTime? lastMirrorAt;
   String? error;
@@ -83,7 +79,8 @@ class HubController extends ChangeNotifier {
     if (running) return;
     error = null;
     final store = FolderRemote(paths.hubStoreDir, id: 'hub', label: '本机 Hub');
-    final s = HubServer(store: store, token: await token(), port: port, allowLan: allowLan, log: _log);
+    final s = HubServer(store: store, token: await token(), port: port, allowLan: allowLan, log: _log,
+      onWrite: (_) => sync.hubChanged());
     try {
       await s.start();
     } catch (e) {
@@ -93,6 +90,7 @@ class HubController extends ChangeNotifier {
     }
     _server = s;
     sync.localHubStore = store;
+    sync.beforeHubSync = mirrorNow;
     sync.start();
     final addrs = await localAddresses();
     addresses = [
@@ -100,18 +98,14 @@ class HubController extends ChangeNotifier {
       if (allowLan)
         for (final a in addrs.lan) 'http://$a:$port',
     ];
-    _mirrorTimer = Timer.periodic(const Duration(seconds: 60), (_) => mirrorNow());
-    unawaited(mirrorNow());
     notifyListeners();
-    unawaited(sync.syncNow());
   }
 
   Future<void> stop() async {
-    _mirrorTimer?.cancel();
-    _mirrorTimer = null;
     await _server?.stop();
     _server = null;
     sync.localHubStore = null;
+    sync.beforeHubSync = null;
     sync.start();
     notifyListeners();
   }
@@ -123,8 +117,7 @@ class HubController extends ChangeNotifier {
     _mirroring = true;
     final remote = OssRemote(oss);
     try {
-      lastMirror = await mirrorStores(FolderRemote(paths.hubStoreDir), remote, blobs: _mirrorRuns % 10 == 0);
-      _mirrorRuns++;
+      lastMirror = await mirrorStores(FolderRemote(paths.hubStoreDir), remote);
       lastMirrorAt = DateTime.now();
       if (lastMirror!.copied > 0 || lastMirror!.pruned > 0) _log('OSS 镜像：$lastMirror');
     } on RemoteException catch (e) {
@@ -146,7 +139,6 @@ class HubController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _mirrorTimer?.cancel();
     _server?.stop();
     super.dispose();
   }

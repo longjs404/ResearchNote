@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:longjs_linkhub/sync_delay_tile.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rn_sync/rn_sync.dart';
@@ -85,8 +86,7 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
       passphrase: _pass.text,
       autoDownloadBlobs: _autoBlobs,
     );
-    if (!quiet && mounted) toast(context, '已保存，开始同步');
-    await app.sync.syncNow();
+    if (!quiet && mounted) toast(context, '已保存。要获取其他设备的更新，请点立即同步');
   }
 
   Future<void> _applyCode(String code) async {
@@ -114,7 +114,6 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
         if (llm > 0) '$llm 家大模型',
       ].join('、').let((s) => s.isEmpty ? '连接码里没有可用的设置' : '已导入：$s'),
     );
-    await app.sync.syncNow();
   }
 
   Future<void> _showCode() async {
@@ -218,8 +217,23 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
               child: ListTile(
                 leading: const Icon(Icons.info_outline),
                 title: Text(s.stateText),
-                subtitle: Text('本机：${s.deviceName}。断网时照常记录，联网后自动同步；同一条记录在两台设备上同时修改会保留两个版本。'),
+                subtitle: Text('本机：${s.deviceName}。离线时照常记录。同一条记录在两台设备上同时修改会保留两个版本。'),
               ),
+            ),
+            SyncDelayTile(
+              enabled: app.settings.autoSync,
+              minutes: app.settings.syncMinutes,
+              onChanged: (enabled, minutes) {
+                app.settings.autoSync = enabled;
+                app.settings.syncMinutes = minutes;
+                app.sync.start();
+                setState(() {});
+              },
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.sync),
+              onPressed: s.hasRemotes && !s.running ? () => s.syncNow() : null,
+              label: const Text('立即同步'),
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -261,7 +275,7 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('阿里云 OSS'),
-              subtitle: const Text('任何网络下都能同步（每月约几分钱到一元）。用只能访问这个存储桶的 RAM 子账号 AccessKey'),
+              subtitle: const Text('可跨网络同步。用只能访问这个存储桶的 RAM 子账号 AccessKey'),
               value: _ossOn,
               onChanged: (v) => setState(() => _ossOn = v),
             ),
@@ -350,17 +364,6 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
               subtitle: const Text('电脑上建议打开；手机上关闭则打开附件时再下载'),
               value: _autoBlobs,
               onChanged: (v) => setState(() => _autoBlobs = v),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('自动同步'),
-              subtitle: Text('每 ${app.settings.syncIntervalSec} 秒，以及记录后几秒内；会议页打开时每 20 秒'),
-              value: app.settings.autoSync,
-              onChanged: (v) {
-                app.settings.autoSync = v;
-                app.sync.start();
-                setState(() {});
-              },
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,

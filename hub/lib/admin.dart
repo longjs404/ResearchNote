@@ -162,7 +162,7 @@ pre{background:rgba(127,127,127,.08);border-radius:8px;padding:10px;max-height:3
 </section>
 <section class="card"><h2>设置</h2>
  <div class="row"><div><label>端口</label><input id="port" type="number" min="1024" max="65535"></div>
- <div><label>与 OSS 镜像间隔（秒）</label><input id="mirror" type="number" min="10" max="3600"></div></div>
+ <div><label>修改后等待（分钟，0 仅手动）</label><input id="mirror" type="number" min="0" max="1440"></div></div>
  <label><input id="lan" type="checkbox" style="width:auto"> 允许同一局域网的设备直连</label>
  <label>额外地址（写进连接码，例如 Tailscale MagicDNS 名称，每行一个）</label><input id="extra" placeholder="http://pocketdrive.xxx.ts.net:8765">
  <label id="startupBox"><input id="startup" type="checkbox" style="width:auto" onchange="setStartup()"> 开机自动在后台运行（Windows）</label>
@@ -205,7 +205,7 @@ async function load(first){
    <div>OSS 镜像</div><div>${S.oss?esc(S.mirror.text||'等待第一次同步'):'未设置（只用 Hub）'}</div>
    <div>局域网直连</div><div>${S.allowLan?'允许':'不允许'}</div>`;
   $('qr').innerHTML=S.qr; $('urls').innerHTML=S.urls.map(esc).join('<br>');
-  if(first){$('port').value=S.port;$('mirror').value=S.mirrorSeconds;$('lan').checked=S.allowLan;$('extra').value=S.extraUrls.join(' ');
+  if(first){$('port').value=S.port;$('mirror').value=S.mirrorSeconds/60;$('lan').checked=S.allowLan;$('extra').value=S.extraUrls.join(' ');
     if(S.oss){$('oe').value=S.oss.endpoint;$('ob').value=S.oss.bucket;$('oi').value=S.oss.accessKeyId;$('op').value=S.oss.prefix;$('or').value=S.oss.region||''}}
   $('startupBox').style.display=S.windows?'block':'none'; $('startup').checked=S.startup;
   $('store').textContent=`共 ${S.storage.objects} 个对象，${size(S.storage.bytes)}；只存加密后的数据。`;
@@ -215,7 +215,7 @@ async function load(first){
 }
 async function save(){
   const port=parseInt($('port').value,10); const msg=$('setMsg');
-  try{const r=await api('settings',{port,allowLan:$('lan').checked,mirrorSeconds:parseInt($('mirror').value,10),extraUrls:$('extra').value.split(/[\s,]+/).filter(x=>x)});
+  try{const r=await api('settings',{port,allowLan:$('lan').checked,mirrorSeconds:60*parseInt($('mirror').value,10),extraUrls:$('extra').value.split(/[\s,]+/).filter(x=>x)});
     msg.className='msg ok';msg.textContent=r.text||'已保存';
     if(r.port&&r.port!==S.port){msg.textContent=`已改为端口 ${r.port}，正在跳转…（手机和电脑上的连接码需要重新扫一次）`;setTimeout(()=>location.href=`http://127.0.0.1:${r.port}/admin`,1800);}
     else load();}catch(e){msg.className='msg bad';msg.textContent=e.message}

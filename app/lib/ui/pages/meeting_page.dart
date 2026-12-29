@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../ai/prompts.dart';
-import '../../app_state.dart';
 import '../../core/model.dart';
 import '../../core/util.dart';
 import '../../services/reminders.dart';
@@ -54,7 +53,6 @@ class _MeetingPageState extends State<MeetingPage> {
   final _highlightKey = GlobalKey();
   String _section = '';
   bool _scrolled = false;
-  late AppState _app;
 
   /// 正在汇报的人（空 = 不在按人汇报）和当前栏目。
   String _reporter = '';
@@ -74,9 +72,7 @@ class _MeetingPageState extends State<MeetingPage> {
   @override
   void initState() {
     super.initState();
-    _app = appOf(context, listen: false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _app.sync.fast = true;
       final ctx = _highlightKey.currentContext;
       if (ctx != null && !_scrolled) {
         _scrolled = true;
@@ -85,11 +81,6 @@ class _MeetingPageState extends State<MeetingPage> {
     });
   }
 
-  @override
-  void dispose() {
-    _app.sync.fast = false;
-    super.dispose();
-  }
 
   void _submit(Meeting m, ComposerResult r) {
     final app = appOf(context, listen: false);
