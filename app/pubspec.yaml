@@ -2,7 +2,7 @@ name: researchnote
 description: "ResearchNote 科研会议笔记本：会议速记、人物档案、课题层级、待问问题，手机与电脑同步"
 publish_to: 'none'
 
-version: 1.4.2
+version: 1.5.0
 
 environment:
   sdk: ^3.14.0
@@ -12,7 +12,7 @@ dependencies:
     git:
       url: https://github.com/longjs404/JobFinder.git
       path: linkhub
-      ref: 9394d098c666ba0751afc9a3a75ee452ff098eaf
+      ref: 2bddc1468be036f010f8908b18071110a86310b9
   flutter:
     sdk: flutter
   material_ui: ^1.1.0
