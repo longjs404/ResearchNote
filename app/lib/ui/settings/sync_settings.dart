@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:longjs_linkhub/sync_delay_tile.dart';
+import 'package:longjs_linkhub/managed_oss.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rn_sync/rn_sync.dart';
@@ -182,6 +183,20 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final app = appOf(context);
+    final managed = app.sync.managed;
+    if (managed != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('同步')),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          ManagedSyncPanel(
+            profile: managed,
+            enabled: app.sync.automatic,
+            onSync: () => app.sync.syncNow(),
+            status: app.sync.stateText,
+          ),
+        ]),
+      );
+    }
     _load();
     final s = app.sync;
     final hubHere = app.hub?.running ?? false;
